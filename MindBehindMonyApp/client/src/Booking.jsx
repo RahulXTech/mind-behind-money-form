@@ -3,29 +3,28 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { CONFIG } from "./config.js";
-import { CALL_TIMES, COUNTRY_CODES, ChipContent, RULES, cx } from "./shared.jsx";
+import { COUNTRY_CODES, RULES, cx } from "./shared.jsx";
 import { isTestMode, pay, randomId } from "./payment.js";
 import { createServerOrder, saveLocal, verifyServerPayment } from "./bookingStore.js";
 import { downloadBlob, makeReceiptPdf } from "./receiptPdf.js";
 
 const PLANS = CONFIG.SESSION_PLANS;
-const ORDER = ["plan", "name", "mobile", "email", "date", "slot"];
+const ORDER = ["plan", "name", "mobile", "email"];
+// The visitor no longer picks a date / time: it is fixed with them on WhatsApp after payment.
+const SCHEDULE_LATER = "हम जल्द ही WhatsApp पर बताएँगे";
 
 const inr = (n) => "₹" + n.toLocaleString("en-IN");
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
 
 const CHECKS = {
   ...RULES,
   plan: (v) => (v ? "" : "कृपया सेशन चुनें।"),
-  date: (v) => (!v ? "कृपया तारीख चुनें।" : v < addDays(1) || v > addDays(60) ? "कृपया आज के बाद की तारीख चुनें।" : ""),
-  slot: (v) => (v ? "" : "कृपया टाइम चुनें।"),
 };
 
 export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
   const [v, setV] = useState({
     plan: "", name: prefill.name || "", countryCode: prefill.countryCode || "+91", mobile: prefill.mobile || "",
-    email: prefill.email || "", date: "", slot: "", topic: "",
+    email: prefill.email || "", topic: "",
   });
   const [errors, setErrors] = useState({});
   const [paying, setPaying] = useState(false);
@@ -33,7 +32,7 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
   const [booking, setBooking] = useState(null);
 
   const titleRef = useRef(null);
-  const refs = { plan: useRef(null), name: useRef(null), mobile: useRef(null), email: useRef(null), date: useRef(null), slot: useRef(null) };
+  const refs = { plan: useRef(null), name: useRef(null), mobile: useRef(null), email: useRef(null) };
   const plan = PLANS.find((p) => p.id === v.plan);
   const testMode = isTestMode();
 
@@ -72,8 +71,6 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
       name: v.name.trim(),
       mobile: `${v.countryCode} ${v.mobile.replace(/\D/g, "")}`,
       email: v.email.trim().toLowerCase(),
-      preferredDate: v.date,
-      timeSlot: v.slot,
       topic: v.topic.trim(),
       language: lang,
     };
@@ -81,7 +78,7 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
       amount: plan.amount,
       description: `1:1 Session · ${plan.minutes} min`,
       prefill: { name: details.name, email: details.email, contact: details.mobile.replace(/\s/g, "") },
-      notes: { plan: plan.id, date: v.date, slot: v.slot },
+      notes: { plan: plan.id },
     };
     let paymentId = "";
     setPaying(true);
@@ -146,8 +143,7 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
         sections: [
           { title: t("सेशन डिटेल"), rows: [
             [t("सेशन"), `${t("1:1 सेशन")} · ${t(p.label)}`],
-            [t("तारीख"), fmtDate(b.preferredDate)],
-            [t("टाइम"), t(b.timeSlot)],
+            [t("तारीख और टाइम"), t(SCHEDULE_LATER)],
             [t("विषय"), b.topic],
           ] },
           { title: t("ग्राहक"), rows: [[t("नाम"), b.name], [t("फ़ोन"), b.mobile], [t("ईमेल"), b.email]] },
@@ -171,8 +167,7 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
     const rows = [
       ["बुकिंग ID", booking.id],
       ["सेशन", `${t("1:1 सेशन")} · ${t(p.label)}`],
-      ["तारीख", fmtDate(booking.preferredDate)],
-      ["टाइम", t(booking.timeSlot)],
+      ["तारीख और टाइम", t(SCHEDULE_LATER)],
       ["अमाउंट", inr(booking.amount)],
       ["पेमेंट ID", booking.payment.paymentId],
     ];
@@ -182,7 +177,7 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
           <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
         </div>
         <h3>{t("बुकिंग कन्फ़र्म!") + " "}<i className="ph ph-confetti" aria-hidden="true"></i></h3>
-        <p>{t("पेमेंट मिल गया है। सेशन का टाइम हम WhatsApp पर कन्फ़र्म करेंगे।")}</p>
+        <p>{t("पेमेंट मिल गया है। सेशन की तारीख और टाइम हम जल्द ही WhatsApp पर आपको बताएँगे।")}</p>
         <dl className="booking-summary">
           {rows.map(([label, value]) => (
             <div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>
@@ -260,29 +255,10 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
           {err("email")}
         </div>
 
-        <div className="field">
-          <label htmlFor="b-date">{t("सेशन की तारीख") + " "}<span className="req">*</span></label>
-          <div className={controlClass("date")}>
-            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zm-2 8v10h14V10z"/></svg>
-            <input id="b-date" type="date" min={addDays(1)} max={addDays(60)} ref={refs.date}
-              value={v.date} aria-invalid={errors.date ? "true" : undefined}
-              onChange={(e) => update("date", e.target.value)} />
-          </div>
-          {err("date")}
-        </div>
-
-        <div className="field" role="radiogroup" aria-labelledby="lbl-slot" ref={refs.slot}>
-          <p className="label" id="lbl-slot">{t("सेशन का टाइम") + " "}<span className="req">*</span></p>
-          <div className="chips cards three">
-            {CALL_TIMES.map((opt) => (
-              <label className="chip" key={opt.value}>
-                <input type="radio" name="slot" value={opt.value} checked={v.slot === opt.value} onChange={() => update("slot", opt.value)} />
-                <ChipContent icon={opt.icon} text={t(opt.value)} />
-              </label>
-            ))}
-          </div>
-          {err("slot")}
-        </div>
+        <p className="schedule-note">
+          <i className="ph ph-calendar-check" aria-hidden="true"></i>
+          <span>{t("सेशन की तारीख और टाइम पेमेंट के बाद हम WhatsApp पर आपसे बात करके तय करेंगे।")}</span>
+        </p>
 
         <div className="field">
           <label htmlFor="b-topic">{t("किस बारे में बात करनी है?") + " "}<span className="opt">{t("ऑप्शनल")}</span></label>

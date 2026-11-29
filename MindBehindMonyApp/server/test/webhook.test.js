@@ -22,8 +22,8 @@ function setup({ webhookSecret = WEBHOOK_SECRET, captureChecks = 0, timeoutMs = 
   return { api, col, log, service, processWebhook };
 }
 
-async function paidOrder(ctx, opts) {
-  const r = await ctx.service.createOrder(VALID_DETAILS);
+async function paidOrder(ctx, opts, details = VALID_DETAILS) {
+  const r = await ctx.service.createOrder(details);
   assert.equal(r.status, 200);
   return { ...r.json, checkout: ctx.api.pay(r.json.orderId, opts) };
 }
@@ -54,7 +54,7 @@ test("valid payment.captured webhook creates the booking when the website never 
   assert.deepEqual(r.json, { status: "confirmed", bookingId });
   assert.equal(ctx.col.docs.length, 1);
   assert.equal(ctx.col.docs[0].payment.paymentId, checkout.razorpay_payment_id);
-  assert.equal(ctx.col.docs[0].timeSlot, "शाम");
+  assert.equal(ctx.col.docs[0].topic, "Pricing for my cafe");
   assert.ok(ctx.api.state.calls.includes(`GET /payments/${checkout.razorpay_payment_id}`), "status/amount re-checked with Razorpay's API");
 });
 
@@ -279,9 +279,9 @@ function postInChunks(path, rawBody, headers, splitAt) {
 }
 
 test("HTTP: signature is checked on raw bytes even when a Hindi character is split across network chunks", async () => {
-  const { checkout } = await paidOrder(httpCtx);
+  const { checkout } = await paidOrder(httpCtx, undefined, { ...VALID_DETAILS, topic: "मेरे कैफ़े की प्राइसिंग" });
   const evt = webhook(httpCtx, checkout.razorpay_payment_id);
-  const hindiAt = evt.rawBody.indexOf(Buffer.from("शाम"));
+  const hindiAt = evt.rawBody.indexOf(Buffer.from("कैफ़े"));
   assert.ok(hindiAt > 0, "payload contains Hindi");
   const r = await postInChunks("/api/razorpay-webhook", evt.rawBody, { "X-Razorpay-Signature": evt.signature, "X-Razorpay-Event-Id": evt.eventId }, hindiAt + 1);
   assert.equal(r.status, 200);

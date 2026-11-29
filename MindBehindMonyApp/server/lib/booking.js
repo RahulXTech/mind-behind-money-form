@@ -15,7 +15,11 @@ export function newBookingId(now = new Date()) {
   return `MBM-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${code}`;
 }
 
-/** Validates what the visitor sent. Returns { details } or { error }. Any amount sent by the browser is ignored. */
+/**
+ * Validates what the visitor sent. Returns { details } or { error }. Any amount sent by the browser is ignored.
+ * preferredDate / timeSlot are optional: the website no longer asks for them (the session date and time are fixed
+ * with the customer on WhatsApp after payment). If an older cached page still sends them, they are checked and kept.
+ */
 export function validateDetails(b = {}) {
   const plan = String(b.plan ?? "");
   if (!Object.hasOwn(PLANS, plan)) return { error: "Invalid plan" };
@@ -32,8 +36,10 @@ export function validateDetails(b = {}) {
   if (details.name.length < 2) return { error: "Invalid name" };
   if (!/^\+\d{1,4} \d{6,14}$/.test(details.mobile)) return { error: "Invalid mobile" };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email)) return { error: "Invalid email" };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(details.preferredDate)) return { error: "Invalid date" };
-  if (!SLOTS.includes(details.timeSlot)) return { error: "Invalid time slot" };
+  if (details.preferredDate && !/^\d{4}-\d{2}-\d{2}$/.test(details.preferredDate)) return { error: "Invalid date" };
+  if (details.timeSlot && !SLOTS.includes(details.timeSlot)) return { error: "Invalid time slot" };
+  if (!details.preferredDate) delete details.preferredDate;
+  if (!details.timeSlot) delete details.timeSlot;
   return { details };
 }
 
@@ -44,8 +50,8 @@ export function toOrderNotes(bookingId, d) {
     name: d.name,
     mobile: d.mobile,
     email: d.email,
-    preferredDate: d.preferredDate,
-    timeSlot: d.timeSlot,
+    ...(d.preferredDate && { preferredDate: d.preferredDate }),
+    ...(d.timeSlot && { timeSlot: d.timeSlot }),
     language: d.language,
     topic_1: d.topic.slice(0, TOPIC_PART),
     topic_2: d.topic.slice(TOPIC_PART, TOPIC_MAX),

@@ -62,6 +62,15 @@ test("create-order: a 300-character Hindi topic survives the round trip through 
   assert.equal(r.json.booking.topic, topic.trim());
 });
 
+test("create-order: an older page that still sends date + time slot keeps working and keeps them", async () => {
+  const ctx = setup();
+  const { orderId } = await startPayment(ctx, { ...VALID_DETAILS, preferredDate: "2026-12-10", timeSlot: "शाम" });
+  const r = await ctx.service.verifyCheckout(ctx.api.pay(orderId));
+  assert.equal(r.status, 200);
+  assert.equal(r.json.booking.preferredDate, "2026-12-10");
+  assert.equal(r.json.booking.timeSlot, "शाम");
+});
+
 test("create-order: Razorpay down → 502, nothing stored", async () => {
   const ctx = setup();
   ctx.api.state.mode = "error500";
@@ -83,7 +92,8 @@ test("successful captured payment creates exactly one paid booking", async () =>
   assert.equal(b.amount, 499);
   assert.equal(b.minutes, 15);
   assert.equal(b.email, "test@example.com");
-  assert.equal(b.timeSlot, "शाम");
+  assert.equal(b.topic, "Pricing for my cafe");
+  assert.ok(!("preferredDate" in b) && !("timeSlot" in b), "no date / time: the session is scheduled on WhatsApp");
   assert.deepEqual(
     { status: b.payment.status, orderId: b.payment.orderId, paymentId: b.payment.paymentId },
     { status: "paid", orderId, paymentId: checkout.razorpay_payment_id },

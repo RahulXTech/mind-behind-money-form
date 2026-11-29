@@ -91,8 +91,6 @@ export const VALID_DETAILS = Object.freeze({
   name: "Test Customer",
   mobile: "+91 9876543210",
   email: "Test@Example.com",
-  preferredDate: "2026-12-10",
-  timeSlot: "शाम",
   topic: "Pricing for my cafe",
   language: "en",
 });
