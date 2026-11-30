@@ -30,7 +30,9 @@ export function createRazorpay({ keyId, keySecret, fetchImpl = globalThis.fetch,
     }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data) {
-      throw new RazorpayError(`Razorpay ${method} ${path} failed (${res.status}): ${data?.error?.description || "no details"}`, { status: res.status });
+      // 401 = Razorpay rejected the Key ID / Key Secret pair. Say which mode the Key ID is (never the secret).
+      const hint = res.status === 401 ? ` — Razorpay rejected the credentials; check RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET (Key ID mode: ${keyMode(keyId)})` : "";
+      throw new RazorpayError(`Razorpay ${method} ${path} failed (${res.status}): ${data?.error?.description || "no details"}${hint}`, { status: res.status });
     }
     return data;
   }
@@ -51,12 +53,54 @@ export function createRazorpay({ keyId, keySecret, fetchImpl = globalThis.fetch,
   };
 }
 
+/** "test" | "live" | "unknown" (set but not a Razorpay Key ID) | "missing". */
+export function keyMode(keyId) {
+  const id = String(keyId ?? "").trim();
+  if (!id) return "missing";
+  if (id.startsWith("rzp_test_")) return "test";
+  if (id.startsWith("rzp_live_")) return "live";
+  return "unknown";
+}
+
+/**
+ * Safe description of the Razorpay settings: booleans, the Key ID's mode and a list of problems.
+ * Never contains any part of the Key Secret (nor of the Key ID beyond its rzp_test_ / rzp_live_ prefix).
+ *   public   → { keyIdSet, keySecretSet, mode, configured }   (also served on GET /api/health)
+ *   problems → e.g. ["RAZORPAY_KEY_SECRET has spaces or line breaks around it (ignored)"]  (server log only)
+ */
+export function describeRazorpayEnv(env = process.env) {
+  const rawId = env.RAZORPAY_KEY_ID ?? "";
+  const rawSecret = env.RAZORPAY_KEY_SECRET ?? "";
+  const id = rawId.trim();
+  const secret = rawSecret.trim();
+  const mode = keyMode(id);
+  const problems = [];
+  const quoted = (v) => /^["'].*["']$/.test(v);
+
+  if (!id) problems.push("RAZORPAY_KEY_ID is missing or empty");
+  if (!secret) problems.push("RAZORPAY_KEY_SECRET is missing or empty");
+  if (id && rawId !== id) problems.push("RAZORPAY_KEY_ID has spaces or line breaks around it (ignored)");
+  if (secret && rawSecret !== secret) problems.push("RAZORPAY_KEY_SECRET has spaces or line breaks around it (ignored)");
+  if (quoted(id)) problems.push("RAZORPAY_KEY_ID is wrapped in quote marks — remove them");
+  if (quoted(secret)) problems.push("RAZORPAY_KEY_SECRET is wrapped in quote marks — remove them");
+  if (/\s/.test(id)) problems.push("RAZORPAY_KEY_ID contains a space or line break");
+  if (/\s/.test(secret)) problems.push("RAZORPAY_KEY_SECRET contains a space or line break");
+  if (id && mode === "unknown" && !quoted(id)) problems.push("RAZORPAY_KEY_ID does not start with rzp_test_ or rzp_live_");
+  if (/^["']?rzp_(test|live)_/.test(secret)) problems.push("RAZORPAY_KEY_SECRET looks like a Key ID (rzp_…) — the two values may be swapped or duplicated");
+  if (secret && secret === id) problems.push("RAZORPAY_KEY_SECRET is the same as RAZORPAY_KEY_ID");
+
+  return {
+    public: { keyIdSet: Boolean(id), keySecretSet: Boolean(secret), mode, configured: problems.length === 0 || problems.every((p) => p.endsWith("(ignored)")) },
+    problems,
+  };
+}
+
 let fromEnv = null;
-/** The client configured from environment variables (created on first use). */
+/** The client configured from environment variables (created on first use). Surrounding whitespace is ignored. */
 export function razorpayFromEnv() {
   fromEnv ??= createRazorpay({
-    keyId: process.env.RAZORPAY_KEY_ID,
-    keySecret: process.env.RAZORPAY_KEY_SECRET,
+    keyId: process.env.RAZORPAY_KEY_ID?.trim(),
+    keySecret: process.env.RAZORPAY_KEY_SECRET?.trim(),
     timeoutMs: Number(process.env.RAZORPAY_TIMEOUT_MS) || 10_000,
   });
   return fromEnv;

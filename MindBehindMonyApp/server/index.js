@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import { createApp } from "./app.js";
 import { defaultHandlers } from "./lib/handlers.js";
+import { describeRazorpayEnv } from "./lib/razorpay.js";
 
 // Load server/.env for local runs (real environment variables win)
 try {
@@ -12,5 +13,12 @@ try {
   }
 } catch (_) {}
 
+// Safe Razorpay settings check (booleans + test/live mode only, never the secret) in the log and on GET /api/health
+const rzp = describeRazorpayEnv();
+const yesNo = (b) => (b ? "yes" : "no");
+console.log(`Razorpay credentials: Key ID set=${yesNo(rzp.public.keyIdSet)}, Key Secret set=${yesNo(rzp.public.keySecretSet)}, mode=${rzp.public.mode}, configured=${yesNo(rzp.public.configured)}`);
+for (const p of rzp.problems) console.error(`Razorpay credentials problem: ${p}`);
+
 const port = Number(process.env.PORT) || 3000;
-createApp(defaultHandlers()).listen(port, () => console.log(`Mind Behind Money API listening on ${port}`));
+createApp(defaultHandlers(), { diagnostics: () => ({ razorpay: describeRazorpayEnv().public }) })
+  .listen(port, () => console.log(`Mind Behind Money API listening on ${port}`));

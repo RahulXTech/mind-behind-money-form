@@ -88,3 +88,12 @@ test("authorized-only payment over HTTP → 202 pending", async () => {
   assert.equal(r.status, 202);
   assert.equal(r.json.status, "pending");
 });
+
+test("GET /api/health can include the safe Razorpay diagnostic", async () => {
+  const s = createApp(makeHandlers(service), { diagnostics: () => ({ razorpay: { keyIdSet: true, keySecretSet: true, mode: "test", configured: true } }) });
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${s.address().port}/api/health`);
+    assert.deepEqual(await res.json(), { ok: true, service: "mind-behind-money-api", razorpay: { keyIdSet: true, keySecretSet: true, mode: "test", configured: true } });
+  } finally { s.close(); }
+});

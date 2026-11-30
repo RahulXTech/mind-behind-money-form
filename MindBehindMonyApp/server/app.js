@@ -8,7 +8,8 @@ import http from "node:http";
 export const MAX_BODY = 20_000; // bytes, website requests
 export const MAX_WEBHOOK_BODY = 200_000; // bytes, Razorpay event payloads
 
-export function createApp(handlers) {
+/** @param {object} [options] @param {() => object} [options.diagnostics] extra fields for GET /api/health (must hold no secrets) */
+export function createApp(handlers, { diagnostics } = {}) {
   const routes = {
     "/api/create-order": [handlers.createOrder, MAX_BODY],
     "/api/verify-payment": [handlers.verifyPayment, MAX_BODY],
@@ -21,7 +22,7 @@ export function createApp(handlers) {
     res.json = (obj) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(obj)); return res; };
 
     const path = new URL(req.url, "http://localhost").pathname.replace(/\/+$/, "");
-    if (path === "" || path === "/api/health") return res.json({ ok: true, service: "mind-behind-money-api" });
+    if (path === "" || path === "/api/health") return res.json({ ok: true, service: "mind-behind-money-api", ...diagnostics?.() });
     const route = routes[path];
     if (!route || !route[0]) return res.status(404).json({ error: "Not found" });
     const [handler, limit] = route;
