@@ -2,7 +2,7 @@
 // Razorpay notes are set by this server with the Key Secret, so the browser can never change them.
 // Limits: at most 15 notes, each value at most 256 characters.
 import crypto from "node:crypto";
-import { PLANS, SLOTS } from "./plans.js";
+import { PLAN_LIMITS, PLANS, SLOTS } from "./plans.js";
 
 const str = (v, max) => String(v ?? "").trim().slice(0, max);
 const TOPIC_MAX = 300;
@@ -43,10 +43,13 @@ export function validateDetails(b = {}) {
   return { details };
 }
 
-export function toOrderNotes(bookingId, d) {
+/** price = { amount (rupees), minutes } the order is created with; kept on the order so later price changes don't matter. */
+export function toOrderNotes(bookingId, d, price = PLANS[d.plan]) {
   return {
     bookingId,
     plan: d.plan,
+    amount: String(price.amount),
+    minutes: String(price.minutes),
     name: d.name,
     mobile: d.mobile,
     email: d.email,
@@ -58,11 +61,21 @@ export function toOrderNotes(bookingId, d) {
   };
 }
 
-/** Reads the booking back from a Razorpay order's notes. Returns null if they are not ours / incomplete. */
+const intNote = (v, min, max) => (/^\d{1,7}$/.test(String(v ?? "")) && Number(v) >= min && Number(v) <= max ? Number(v) : null);
+
+/**
+ * Reads the booking back from a Razorpay order's notes. Returns null if they are not ours / incomplete.
+ * amount (rupees) and minutes: what the order was created with. Orders from before prices became editable have
+ * neither, so the default plan values (what those orders were charged) are used.
+ */
 export function fromOrderNotes(notes) {
   if (!notes || typeof notes !== "object" || Array.isArray(notes)) return null;
   if (!/^MBM-\d{8}-[A-Z0-9]{4}$/.test(String(notes.bookingId ?? ""))) return null;
   const { details, error } = validateDetails({ ...notes, topic: `${notes.topic_1 ?? ""}${notes.topic_2 ?? ""}` });
   if (error) return null;
-  return { bookingId: notes.bookingId, ...details };
+  const def = PLANS[details.plan];
+  const amount = notes.amount === undefined ? def.amount : intNote(notes.amount, PLAN_LIMITS.minAmount, PLAN_LIMITS.maxAmount);
+  const minutes = notes.minutes === undefined ? def.minutes : intNote(notes.minutes, PLAN_LIMITS.minMinutes, PLAN_LIMITS.maxMinutes);
+  if (amount === null || minutes === null) return null;
+  return { bookingId: notes.bookingId, ...details, amount, minutes };
 }

@@ -77,6 +77,46 @@ export function fakeBookings() {
       docs.push(structuredClone(doc));
       return { insertedId: doc._id };
     },
+    // Only what the admin API uses: find({}).sort({ field: -1 }).limit(n).toArray() and updateOne({ _id }, { $set }).
+    find() {
+      let sortKey = null, dir = 1, max = Infinity;
+      const cursor = {
+        sort(spec) { [[sortKey, dir]] = Object.entries(spec); return cursor; },
+        limit(n) { max = n; return cursor; },
+        async toArray() {
+          await tick();
+          const list = docs.map((d) => structuredClone(d));
+          if (sortKey) list.sort((a, b) => (get(a, sortKey) > get(b, sortKey) ? dir : get(a, sortKey) < get(b, sortKey) ? -dir : 0));
+          return list.slice(0, max);
+        },
+      };
+      return cursor;
+    },
+    async updateOne(query, { $set }) {
+      await tick();
+      const d = docs.find((doc) => Object.entries(query).every(([k, v]) => get(doc, k) === v));
+      if (!d) return { matchedCount: 0, modifiedCount: 0 };
+      Object.assign(d, structuredClone($set));
+      return { matchedCount: 1, modifiedCount: 1 };
+    },
+  };
+}
+
+/** In-memory stand-in for the MongoDB "settings" collection. failing = true makes every call throw (database down). */
+export function fakeSettings() {
+  const docs = new Map();
+  const state = { failing: false, reads: 0 };
+  const check = () => { if (state.failing) throw new Error("connection refused"); };
+  return {
+    docs,
+    state,
+    async findOne({ _id }) { check(); state.reads++; return docs.has(_id) ? structuredClone(docs.get(_id)) : null; },
+    async updateOne({ _id }, { $set }, { upsert } = {}) {
+      check();
+      if (!docs.has(_id) && !upsert) return { matchedCount: 0 };
+      docs.set(_id, { ...(docs.get(_id) ?? { _id }), ...structuredClone($set) });
+      return { matchedCount: 1 };
+    },
   };
 }
 

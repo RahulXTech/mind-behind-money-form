@@ -9,7 +9,7 @@
 //                              after checking the webhook signature.
 import { PLANS } from "./plans.js";
 import { RazorpayError } from "./razorpay.js";
-import { amountPaise, fromOrderNotes, newBookingId, toOrderNotes, validateDetails } from "./booking.js";
+import { fromOrderNotes, newBookingId, toOrderNotes, validateDetails } from "./booking.js";
 import { toClient } from "./http.js";
 
 export const ORDER_ID = /^order_[A-Za-z0-9]{6,40}$/;
@@ -23,10 +23,11 @@ const isDuplicateKey = (err) => err?.code === 11000;
  * @param {object} deps
  * @param {() => object} deps.getRazorpay       client from createRazorpay()
  * @param {() => Promise<object>} deps.getBookings  MongoDB collection (insertOne, findOne)
+ * @param {() => Promise<object>} [deps.getPlans]  current { planId: { amount, minutes } } (admin-editable); default PLANS
  * @param {number} [deps.captureChecks=3]       how many times to re-check an "authorized" payment
  * @param {number} [deps.captureDelayMs=1500]   wait between those checks (auto-capture usually takes seconds)
  */
-export function makeBookingService({ getRazorpay, getBookings, now = () => new Date(), captureChecks = 3, captureDelayMs = 1500, log = console }) {
+export function makeBookingService({ getRazorpay, getBookings, getPlans = async () => PLANS, now = () => new Date(), captureChecks = 3, captureDelayMs = 1500, log = console }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   async function createOrder(body) {
@@ -34,9 +35,10 @@ export function makeBookingService({ getRazorpay, getBookings, now = () => new D
     if (error) return reply(400, { error });
     const bookingId = newBookingId(now());
     try {
+      const price = (await getPlans())[details.plan];
       const rzp = getRazorpay();
-      const order = await rzp.createOrder({ amountPaise: amountPaise(details.plan), receipt: bookingId, notes: toOrderNotes(bookingId, details) });
-      return reply(200, { bookingId, orderId: order.id, amount: PLANS[details.plan].amount, keyId: rzp.keyId });
+      const order = await rzp.createOrder({ amountPaise: price.amount * 100, receipt: bookingId, notes: toOrderNotes(bookingId, details, price) });
+      return reply(200, { bookingId, orderId: order.id, amount: price.amount, minutes: price.minutes, keyId: rzp.keyId });
     } catch (err) {
       log.error("[create-order]", err);
       return reply(err instanceof RazorpayError ? 502 : 500, { error: "Could not start the payment" });
@@ -79,7 +81,7 @@ export function makeBookingService({ getRazorpay, getBookings, now = () => new D
       const booking = fromOrderNotes(order.notes);
       if (order.id !== orderId || !booking) return reply(400, { error: "Unknown order" });
       if (payment.id !== paymentId || payment.order_id !== orderId) return reply(400, { error: "Payment does not belong to this order" });
-      const expected = amountPaise(booking.plan);
+      const expected = booking.amount * 100; // the price this order was created with (kept on the order by this server)
       if (order.amount !== expected || payment.amount !== expected) {
         log.error(`[confirm] amount mismatch for ${orderId}: expected ${expected}, order ${order.amount}, payment ${payment.amount}`);
         return reply(400, { error: "Payment amount does not match the session price" });
@@ -94,14 +96,14 @@ export function makeBookingService({ getRazorpay, getBookings, now = () => new D
       if (payment.status !== "captured") return reply(400, { error: `Payment is ${payment.status || "not complete"}` });
 
       const at = now();
-      const { bookingId, ...details } = booking;
+      const { bookingId, amount, minutes, ...details } = booking;
       const doc = {
         _id: bookingId,
         id: bookingId,
         createdAt: at,
         ...details,
-        minutes: PLANS[booking.plan].minutes,
-        amount: PLANS[booking.plan].amount,
+        minutes,
+        amount,
         currency: "INR",
         payment: { status: "paid", provider: "razorpay", orderId, paymentId, method: payment.method || "", paidAt: at },
       };

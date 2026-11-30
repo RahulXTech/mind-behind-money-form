@@ -74,9 +74,48 @@ function doPost(e) {
   }
 }
 
-// Lets you open the Web App URL in a browser to check it's live.
-function doGet() {
-  return json_({ result: "ok", message: "Mind Behind Money form endpoint is running." });
+// Without parameters: lets you open the Web App URL in a browser to check it's live.
+// ?action=list&token=…: returns every submission (newest first) to the admin page's server. The token must equal the
+// Script property ADMIN_READ_TOKEN (Project Settings → Script properties); it is never stored in this file.
+const MAX_ROWS = 5000;
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.action !== "list") {
+    return json_({ result: "ok", message: "Mind Behind Money form endpoint is running." });
+  }
+
+  const expected = String(PropertiesService.getScriptProperties().getProperty("ADMIN_READ_TOKEN") || "");
+  if (expected.length < 24) return json_({ result: "error", error: "no_token" });
+  if (!sameText_(String(p.token || ""), expected)) return json_({ result: "error", error: "unauthorized" });
+
+  const sheet = getSheet_();
+  const lastRow = sheet.getLastRow();
+  const total = Math.max(0, lastRow - 1);
+  if (!total) return json_({ result: "ok", total: 0, rows: [] });
+
+  const count = Math.min(total, MAX_ROWS);
+  const firstRow = lastRow - count + 1; // the newest rows are at the bottom
+  const values = sheet.getRange(firstRow, 1, count, HEADERS.length).getValues();
+  const keys = ["timestamp"].concat(FIELDS.map((f) => f[0]));
+
+  const rows = values.reverse().map((row) => {
+    const out = {};
+    keys.forEach((key, i) => {
+      const v = row[i];
+      out[key] = v instanceof Date ? v.toISOString() : String(v === null || v === undefined ? "" : v).replace(/^'/, "");
+    });
+    return out;
+  });
+  return json_({ result: "ok", total: total, rows: rows });
+}
+
+// Compares two strings without stopping at the first difference.
+function sameText_(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function getSheet_() {

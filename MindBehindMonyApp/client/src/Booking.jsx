@@ -7,8 +7,8 @@ import { COUNTRY_CODES, RULES, cx } from "./shared.jsx";
 import { isTestMode, pay, randomId } from "./payment.js";
 import { createServerOrder, saveLocal, verifyServerPayment } from "./bookingStore.js";
 import { downloadBlob, makeReceiptPdf } from "./receiptPdf.js";
+import { planLabel } from "./plans.js";
 
-const PLANS = CONFIG.SESSION_PLANS;
 const ORDER = ["plan", "name", "mobile", "email"];
 // The visitor no longer picks a date / time: it is fixed with them on WhatsApp after payment.
 const SCHEDULE_LATER = "हम जल्द ही WhatsApp पर बताएँगे";
@@ -21,7 +21,7 @@ const CHECKS = {
   plan: (v) => (v ? "" : "कृपया सेशन चुनें।"),
 };
 
-export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
+export default function Booking({ t, lang, prefill, plans: PLANS = CONFIG.SESSION_PLANS, onBack, onConfirmed }) {
   const [v, setV] = useState({
     plan: "", name: prefill.name || "", countryCode: prefill.countryCode || "+91", mobile: prefill.mobile || "",
     email: prefill.email || "", topic: "",
@@ -129,7 +129,6 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
 
   // ---------- Receipt ----------
   async function downloadReceipt(b = booking) {
-    const p = PLANS.find((x) => x.id === b.plan);
     const paidOn = new Date(b.payment.paidAt).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" });
     try {
       const blob = await makeReceiptPdf({
@@ -142,7 +141,7 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
         values: { id: b.id, issuedOn: fmtDate(b.createdAt.slice(0, 10)), amount: inr(b.amount) },
         sections: [
           { title: t("सेशन डिटेल"), rows: [
-            [t("सेशन"), `${t("1:1 सेशन")} · ${t(p.label)}`],
+            [t("सेशन"), `${t("1:1 सेशन")} · ${planLabel(t, b.minutes)}`],
             [t("तारीख और टाइम"), t(SCHEDULE_LATER)],
             [t("विषय"), b.topic],
           ] },
@@ -163,10 +162,9 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
 
   // ---------- Confirmed ----------
   if (booking) {
-    const p = PLANS.find((x) => x.id === booking.plan);
     const rows = [
       ["बुकिंग ID", booking.id],
-      ["सेशन", `${t("1:1 सेशन")} · ${t(p.label)}`],
+      ["सेशन", `${t("1:1 सेशन")} · ${planLabel(t, booking.minutes)}`],
       ["तारीख और टाइम", t(SCHEDULE_LATER)],
       ["अमाउंट", inr(booking.amount)],
       ["पेमेंट ID", booking.payment.paymentId],
@@ -209,7 +207,7 @@ export default function Booking({ t, lang, prefill, onBack, onConfirmed }) {
                 <input type="radio" name="plan" value={p.id} checked={v.plan === p.id} onChange={() => update("plan", p.id)} />
                 <span>
                   <b aria-hidden="true"><i className={`ph ph-${p.icon}`}></i></b>
-                  {t(p.label)}
+                  {planLabel(t, p.minutes)}
                   <strong className="price">{inr(p.amount)}</strong>
                   <small>{t(p.desc)}</small>
                 </span>

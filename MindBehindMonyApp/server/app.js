@@ -3,6 +3,8 @@
 //   POST /api/create-order       → start a payment            (from the website)
 //   POST /api/verify-payment     → confirm a payment          (from the website)
 //   POST /api/razorpay-webhook   → payment.captured recovery  (from Razorpay)
+//   GET  /api/plans              → current session prices      (from the website)
+//   *    /api/admin/*            → admin page API (lib/admin.js), password-protected
 import http from "node:http";
 
 export const MAX_BODY = 20_000; // bytes, website requests
@@ -14,6 +16,7 @@ export function createApp(handlers, { diagnostics } = {}) {
     "/api/create-order": [handlers.createOrder, MAX_BODY],
     "/api/verify-payment": [handlers.verifyPayment, MAX_BODY],
     "/api/razorpay-webhook": [handlers.razorpayWebhook, MAX_WEBHOOK_BODY],
+    "/api/plans": [handlers.plans, MAX_BODY],
   };
 
   return http.createServer(async (req, res) => {
@@ -23,7 +26,7 @@ export function createApp(handlers, { diagnostics } = {}) {
 
     const path = new URL(req.url, "http://localhost").pathname.replace(/\/+$/, "");
     if (path === "" || path === "/api/health") return res.json({ ok: true, service: "mind-behind-money-api", ...diagnostics?.() });
-    const route = routes[path];
+    const route = path.startsWith("/api/admin/") ? [handlers.admin, MAX_BODY] : routes[path];
     if (!route || !route[0]) return res.status(404).json({ error: "Not found" });
     const [handler, limit] = route;
 

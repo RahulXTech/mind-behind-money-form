@@ -67,14 +67,15 @@ First run `npm run build`. The ready-to-upload site is in the `dist/` folder. Th
 Then put the link in your **Instagram bio** or **Add link** on the profile, and mention it in your reels/captions
 ("Business idea? Link in bio 👆").
 
-## 1:1 session booking (15 min ₹499 · 45 min ₹999)
+## 1:1 session booking (default: 15 min ₹499 · 45 min ₹999 — changeable on the admin page)
 
 Visitors can book a paid 1:1 session from the form card and from the thank-you screen.
 Flow: choose plan → details, date, time → pay → booking saved → PDF receipt downloads.
 
 | Part | File |
 |---|---|
-| Prices / plans | `src/config.js` → `SESSION_PLANS` (and `server/lib/plans.js`, which decides the real price) |
+| Prices / plans | Admin page → **Prices & sessions** (stored in MongoDB `settings`). Defaults + card text: `src/config.js` → `SESSION_PLANS` and `server/lib/plans.js` |
+| Admin page | `admin/index.html` + `src/admin/` (website) · `server/lib/admin.js` (API) |
 | Booking screen | `src/Booking.jsx` |
 | Razorpay window | `src/payment.js` |
 | Server calls + local backup | `src/bookingStore.js` |
@@ -165,6 +166,36 @@ They go only into the server's Environment Variables (or a local `server/.env`, 
     under Vercel → Domains and create the CNAME it shows in Hostinger's DNS.
   - `ALLOWED_ORIGINS` must include `https://consult.axamp.com` (the website's address), or the browser blocks payments.
 - Check `https://api.axamp.com/api/health` returns `{"ok":true}`, then set `API_URL` in `src/config.js` and push.
+
+## Admin page (consult.axamp.com/admin/)
+
+One password-protected page for the owner:
+
+- **Summary**: total form submissions, paid 1:1 sessions, money collected, meetings to schedule.
+- **1:1 payments**: every paid session (newest first), search, filter by meeting status, CSV export.
+  Open a payment to see the customer's full payment history (matched by email or phone), set the
+  **meeting date & time**, status (scheduled / completed / cancelled / no-show) and a private note,
+  and send the time to the customer on WhatsApp with one click.
+- **Form submissions**: every website form from the Google Sheet, search, CSV export, all answers per person.
+- **Prices & sessions**: change the price (₹) and length (minutes) of each 1:1 session. The website shows
+  the new values within about a minute, new payments use them at once, and anyone already paying keeps
+  the price they saw.
+
+Setup (once):
+
+1. **Server** (Hostinger → Node.js → Environment variables): add `ADMIN_PASSWORD` (12+ characters). That is the
+   sign-in password; changing it signs everyone out.
+2. **Form submissions** (the page needs read access to the Google Sheet):
+   1. Apps Script: paste the new `google-apps-script/Code.gs`, save.
+   2. Apps Script → **Project Settings → Script properties** → add `ADMIN_READ_TOKEN` = a long random value
+      (24+ characters).
+   3. **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy** (the URL stays the same).
+   4. Server environment variables: `SHEET_API_URL` = the Web App URL (same as `SCRIPT_URL`) and
+      `SHEET_READ_TOKEN` = the same token as `ADMIN_READ_TOKEN`.
+3. Check `https://<api address>/api/health`: `"admin": { "passwordSet": true, "sheetConnected": true }`.
+
+Security: the sign-in is rate-limited (10 wrong passwords per address / 50 overall per 15 minutes), sessions last
+12 hours and live only in that browser tab, the page is `noindex`, and the Google Sheet answers only with the token.
 
 ## Updating the script later
 

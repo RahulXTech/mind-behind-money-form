@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { translate } from "./translations.js";
 import { CALL_TIMES, COUNTRY_CODES, ChipContent, RULES, cx } from "./shared.jsx";
 import Booking from "./Booking.jsx";
+import { planLabel, usePlans } from "./plans.js";
 
 /* ================= Options (values are what the Google Sheet receives) ================= */
 const HELP = [
@@ -123,6 +124,7 @@ export default function App() {
   const [done, setDone] = useState(null); // { first } once submitted
   const [view, setView] = useState("form"); // "form" | "booking" (1:1 session)
   const [bookingDone, setBookingDone] = useState(false);
+  const plans = usePlans(); // current prices + lengths (admin-editable, from the server)
 
   const cardRef = useRef(null);
   const honeypotRef = useRef(null);
@@ -324,8 +326,8 @@ export default function App() {
         <small className="cta-sub">{t("अपने बिज़नेस पर एक्सपर्ट से सीधी बात")}</small>
       </span>
       <span className="cta-plans">
-        {CONFIG.SESSION_PLANS.map((p) => (
-          <span className="cta-plan" key={p.id}>{t(p.label)} <b>₹{p.amount.toLocaleString("en-IN")}</b></span>
+        {plans.map((p) => (
+          <span className="cta-plan" key={p.id}>{planLabel(t, p.minutes)} <b>₹{p.amount.toLocaleString("en-IN")}</b></span>
         ))}
       </span>
       <span className="cta-foot">
@@ -592,7 +594,7 @@ export default function App() {
           </form>
 
           {view === "booking" && (
-            <Booking t={t} lang={lang} onBack={closeBooking}
+            <Booking t={t} lang={lang} plans={plans} onBack={closeBooking}
               prefill={{ name: values.name, countryCode: values.countryCode, mobile: values.mobile, email: values.email }}
               onConfirmed={() => { setBookingDone(true); coinRain(); }} />
           )}

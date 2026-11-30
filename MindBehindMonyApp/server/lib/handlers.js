@@ -1,11 +1,15 @@
-// HTTP handlers (Vercel-style req/res) around the booking service and the webhook processor.
-import { bookings } from "./db.js";
+// HTTP handlers (Vercel-style req/res) around the booking service, the webhook processor and the admin API.
+import { makeAdminAuth, makeAdminHandler, makeAdminService, makePlansHandler } from "./admin.js";
+import { bookings, settings } from "./db.js";
 import { handleCors, readBody } from "./http.js";
 import { makeBookingService } from "./payments.js";
+import { makePlanStore } from "./plans.js";
 import { razorpayFromEnv } from "./razorpay.js";
+import { makeSheetReader } from "./sheet.js";
 import { makeWebhookProcessor } from "./webhook.js";
 
-export function makeHandlers(service, processWebhook) {
+/** @param {object} [extra] { admin, plans } handlers from makeAdminHandler / makePlansHandler */
+export function makeHandlers(service, processWebhook, extra = {}) {
   const wrap = (fn) => async (req, res) => {
     if (handleCors(req, res)) return;
     const { status, json } = await fn(readBody(req));
@@ -26,6 +30,8 @@ export function makeHandlers(service, processWebhook) {
       });
       res.status(status).json(json);
     },
+    admin: extra.admin,
+    plans: extra.plans,
   };
 }
 
@@ -33,12 +39,19 @@ let defaults = null;
 /** Handlers wired to the real Razorpay account and MongoDB (settings from environment variables). */
 export function defaultHandlers() {
   if (!defaults) {
-    const service = makeBookingService({ getRazorpay: razorpayFromEnv, getBookings: bookings });
+    const planStore = makePlanStore({ getSettings: settings });
+    const service = makeBookingService({ getRazorpay: razorpayFromEnv, getBookings: bookings, getPlans: planStore.getPlans });
     const processWebhook = makeWebhookProcessor({
       service,
       getSecrets: () => ({ webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET, keySecret: process.env.RAZORPAY_KEY_SECRET }),
     });
-    defaults = makeHandlers(service, processWebhook);
+    defaults = makeHandlers(service, processWebhook, {
+      admin: makeAdminHandler({
+        auth: makeAdminAuth(),
+        service: makeAdminService({ getBookings: bookings, planStore, sheet: makeSheetReader() }),
+      }),
+      plans: makePlansHandler({ planStore }),
+    });
   }
   return defaults;
 }

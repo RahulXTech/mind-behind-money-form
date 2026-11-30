@@ -3,16 +3,16 @@ const allowed = (process.env.ALLOWED_ORIGINS || "https://consult.axamp.com,https
   .split(",").map((s) => s.trim()).filter(Boolean);
 
 /** Sets CORS headers. Returns true when the request is already answered (preflight / wrong method). */
-export function handleCors(req, res) {
+export function handleCors(req, res, methods = ["POST"]) {
   const origin = req.headers.origin;
   if (origin && allowed.includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", [...methods, "OPTIONS"].join(", "));
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.status(204).end(); return true; }
-  if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return true; }
+  if (!methods.includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return true; }
   return false;
 }
 

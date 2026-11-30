@@ -6,7 +6,7 @@ import { MongoClient } from "mongodb";
 let clientPromise = null;
 let indexesReady = null;
 
-export async function bookings() {
+async function database() {
   if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is not set");
   if (!clientPromise) {
     clientPromise = new MongoClient(process.env.MONGODB_URI).connect().catch((err) => {
@@ -15,7 +15,16 @@ export async function bookings() {
     });
   }
   const client = await clientPromise;
-  const col = client.db(process.env.MONGODB_DB || "mindbehindmoney").collection("bookings");
+  return client.db(process.env.MONGODB_DB || "mindbehindmoney");
+}
+
+/** Admin-editable settings (document _id "plans": session prices + lengths). */
+export async function settings() {
+  return (await database()).collection("settings");
+}
+
+export async function bookings() {
+  const col = (await database()).collection("bookings");
   indexesReady ??= Promise.all([
     col.createIndex({ "payment.orderId": 1 }, { unique: true, name: "uniq_order", partialFilterExpression: { "payment.orderId": { $exists: true } } }),
     col.createIndex({ "payment.paymentId": 1 }, { unique: true, name: "uniq_payment", partialFilterExpression: { "payment.paymentId": { $exists: true } } }),
