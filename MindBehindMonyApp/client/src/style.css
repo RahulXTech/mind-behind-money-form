@@ -280,7 +280,8 @@ body {
 .err { color: var(--danger); font-size: 12.5px; font-weight: 500; display: block; margin-top: 5px; }
 .count { color: var(--ink-soft); font-size: 12px; margin-top: 5px; white-space: nowrap; }
 
-.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+/* Honeypot: display:none so browser autofill never fills it (an off-screen field can be autofilled) */
+.hp { display: none !important; }
 
 /* ============ Chips (radio / checkbox buttons) ============ */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

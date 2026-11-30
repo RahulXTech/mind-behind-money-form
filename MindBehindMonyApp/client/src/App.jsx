@@ -288,7 +288,10 @@ export default function App() {
     if (current < STEP_COUNT - 1) return goTo(current + 1, 1);
 
     // Bot caught by honeypot: pretend success, send nothing
-    if (honeypotRef.current.value) return showSuccess(collect());
+    if (honeypotRef.current.value) {
+      console.warn("[Mind Behind Money] Spam check triggered (hidden field was filled): the form was NOT sent.");
+      return showSuccess(collect());
+    }
 
     const data = collect();
     setLoading(true);
@@ -459,7 +462,10 @@ export default function App() {
             </div>
 
             {/* Honeypot (hidden from humans, catches bots) */}
-            <input type="text" name="website_url" className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" ref={honeypotRef} />
+            {/* Fully hidden + a meaningless name, so browser autofill / password managers never fill it
+                (a filled honeypot means "bot": the form shows success but saves nothing) */}
+            <input type="text" name="mbm_hp_7f3" className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true"
+              data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" ref={honeypotRef} />
 
             {/* ================= STEP 1 ================= */}
             <div className={stepClass(0)} data-title="आपकी जानकारी">
