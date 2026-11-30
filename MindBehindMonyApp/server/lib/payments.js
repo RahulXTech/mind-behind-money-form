@@ -24,10 +24,12 @@ const isDuplicateKey = (err) => err?.code === 11000;
  * @param {() => object} deps.getRazorpay       client from createRazorpay()
  * @param {() => Promise<object>} deps.getBookings  MongoDB collection (insertOne, findOne)
  * @param {() => Promise<object>} [deps.getPlans]  current { planId: { amount, minutes } } (admin-editable); default PLANS
+ * @param {(booking: object) => unknown} [deps.onConfirmed]  called once per new booking (copy to the Google Sheet).
+ *        Runs in the background: it can never delay or fail the payment confirmation.
  * @param {number} [deps.captureChecks=3]       how many times to re-check an "authorized" payment
  * @param {number} [deps.captureDelayMs=1500]   wait between those checks (auto-capture usually takes seconds)
  */
-export function makeBookingService({ getRazorpay, getBookings, getPlans = async () => PLANS, now = () => new Date(), captureChecks = 3, captureDelayMs = 1500, log = console }) {
+export function makeBookingService({ getRazorpay, getBookings, getPlans = async () => PLANS, onConfirmed, now = () => new Date(), captureChecks = 3, captureDelayMs = 1500, log = console }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   async function createOrder(body) {
@@ -113,6 +115,9 @@ export function makeBookingService({ getRazorpay, getBookings, getPlans = async 
         // Another request confirmed this order at the same moment: report what was stored
         if (isDuplicateKey(err)) return (await existingResult(col, orderId, paymentId)) ?? reply(409, { error: "Payment already recorded", code: "already_paid" });
         throw err;
+      }
+      if (onConfirmed) {
+        Promise.resolve().then(() => onConfirmed(doc)).catch((err) => log.error("[confirm] could not copy the booking to the Google Sheet:", err?.message ?? err));
       }
       return reply(200, { booking: toClient(doc) });
     } catch (err) {

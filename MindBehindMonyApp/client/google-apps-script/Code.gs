@@ -1,5 +1,7 @@
 /**
- * Mind Behind Money — Connect form → Google Sheet
+ * Mind Behind Money — Google Sheet copy of the website data (MongoDB on the server is the real record)
+ *   "Responses" tab     ← website form (sent by the website)
+ *   "1:1 Sessions" tab  ← paid 1:1 sessions (sent by the payment server, needs ADMIN_READ_TOKEN in Script properties)
  *
  * Paste this whole file into: Google Sheet → Extensions → Apps Script → Code.gs
  * Then Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone).
@@ -45,6 +47,9 @@ function doPost(e) {
 
   try {
     const p = (e && e.parameter) || {};
+    // From the payment server (not the website): paid 1:1 sessions → the "1:1 Sessions" tab
+    if (p.action === "sync-bookings") return syncBookings_(p);
+
     const values = FIELDS.map(([key, , max]) => clean_(p[key], max));
     const get = (key) => values[FIELDS.findIndex((f) => f[0] === key)];
 
@@ -108,6 +113,83 @@ function doGet(e) {
     return out;
   });
   return json_({ result: "ok", total: total, rows: rows });
+}
+
+// ---------------- 1:1 sessions (separate tab) ----------------
+// The payment server sends every paid session here (and again when its meeting time changes). MongoDB stays the
+// real record; this tab is a copy to read in Google Sheets. One row per booking: an existing Booking ID is updated.
+const BOOKING_SHEET = "1:1 Sessions";
+// [key sent by the server, column heading, max length]
+const BOOKING_FIELDS = [
+  ["paidAt",        "Paid on",          40],
+  ["id",            "Booking ID",       40],
+  ["name",          "Name",             80],
+  ["mobile",        "Phone / WhatsApp", 25],
+  ["email",         "Email",            120],
+  ["minutes",       "Session (min)",    10],
+  ["amount",        "Amount (₹)",       12],
+  ["topic",         "Topic",            300],
+  ["language",      "Language",         10],
+  ["meetingAt",     "Meeting time",     40],
+  ["meetingStatus", "Meeting status",   20],
+  ["meetingNote",   "Meeting note",     500],
+  ["paymentId",     "Payment ID",       60],
+  ["orderId",       "Order ID",         60],
+  ["method",        "Method",           30],
+];
+const BOOKING_HEADERS = BOOKING_FIELDS.map((f) => f[1]);
+const DATE_KEYS = { paidAt: true, meetingAt: true };
+
+function syncBookings_(p) {
+  const expected = String(PropertiesService.getScriptProperties().getProperty("ADMIN_READ_TOKEN") || "");
+  if (expected.length < 24) return json_({ result: "error", error: "no_token" });
+  if (!sameText_(String(p.token || ""), expected)) return json_({ result: "error", error: "unauthorized" });
+
+  let list;
+  try { list = JSON.parse(p.bookings || "[]"); } catch (err) { return json_({ result: "error", error: "bad_json" }); }
+  if (!Array.isArray(list)) return json_({ result: "error", error: "bad_json" });
+
+  const sheet = getBookingSheet_();
+  const lastRow = sheet.getLastRow();
+  const ids = lastRow > 1 ? sheet.getRange(2, 2, lastRow - 1, 1).getValues().map((r) => String(r[0])) : [];
+  const rowOf = {};
+  ids.forEach((id, i) => { rowOf[id] = i + 2; });
+
+  let added = 0, updated = 0;
+  list.slice(0, 1000).forEach((b) => {
+    if (!b || !/^MBM-\d{8}-[A-Z0-9]{4}$/.test(String(b.id))) return;
+    const row = BOOKING_FIELDS.map(([key, , max]) => {
+      if (DATE_KEYS[key]) { const d = b[key] ? new Date(b[key]) : null; return d && !isNaN(d.getTime()) ? d : ""; }
+      if (key === "minutes" || key === "amount") { const n = Number(b[key]); return isFinite(n) ? n : ""; }
+      return clean_(b[key], max);
+    });
+    if (rowOf[b.id]) {
+      sheet.getRange(rowOf[b.id], 1, 1, row.length).setValues([row]);
+      updated++;
+    } else {
+      sheet.appendRow(row);
+      rowOf[b.id] = sheet.getLastRow();
+      added++;
+    }
+  });
+  return json_({ result: "ok", added: added, updated: updated });
+}
+
+function getBookingSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(BOOKING_SHEET);
+  if (!sheet) sheet = ss.insertSheet(BOOKING_SHEET);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(BOOKING_HEADERS);
+    sheet.getRange(1, 1, 1, BOOKING_HEADERS.length)
+      .setFontWeight("bold").setBackground("#2A7470").setFontColor("#FFFFFF").setWrap(true);
+    sheet.setFrozenRows(1);
+    sheet.setFrozenColumns(3);
+    sheet.getRange("A:A").setNumberFormat("dd-mmm-yyyy hh:mm am/pm");
+    sheet.getRange("J:J").setNumberFormat("dd-mmm-yyyy hh:mm am/pm");
+    sheet.getRange("D:D").setNumberFormat("@");
+  }
+  return sheet;
 }
 
 // Compares two strings without stopping at the first difference.

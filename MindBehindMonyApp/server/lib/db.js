@@ -2,8 +2,10 @@
 // Unique indexes make "one booking per Razorpay order" and "one booking per payment" a database guarantee,
 // so two simultaneous confirmations can never create two bookings.
 import { MongoClient } from "mongodb";
+import { applySchemas } from "./schemas.js";
 
 let clientPromise = null;
+let schemasApplied = null;
 let indexesReady = null;
 
 async function database() {
@@ -15,7 +17,12 @@ async function database() {
     });
   }
   const client = await clientPromise;
-  return client.db(process.env.MONGODB_DB || "mindbehindmoney");
+  const db = client.db(process.env.MONGODB_DB || "mindbehindmoney");
+  // One schema per collection (lib/schemas.js), attached once per server start before the first write
+  // (applySchemas never throws, so a missing database permission cannot block saving data)
+  schemasApplied ??= applySchemas(db);
+  await schemasApplied;
+  return db;
 }
 
 let submissionIndex = null;

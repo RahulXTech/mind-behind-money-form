@@ -19,7 +19,23 @@ export default function Payments({ state, forms, call, onUpdated }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
   const [openId, setOpenId] = useState(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState(null);
   const list = state.data?.bookings ?? [];
+
+  // Copies every 1:1 session from MongoDB to the Google Sheet's "1:1 Sessions" tab (adds missing rows, refreshes the rest)
+  async function syncSheet() {
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      const r = await call("/api/admin/sync-sheet", { method: "POST", body: {} });
+      setSyncMsg({ tone: "ok", text: `Google Sheet “1:1 Sessions” tab is up to date: ${r.added} added, ${r.updated} refreshed.` });
+    } catch (err) {
+      setSyncMsg({ tone: "bad", text: err.message });
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   const shown = useMemo(() => list.filter((b) =>
     (filter === "all" || meetingState(b).key === filter) &&
@@ -51,7 +67,13 @@ export default function Payments({ state, forms, call, onUpdated }) {
           {FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <button className="btn ghost" onClick={exportCsv} disabled={!shown.length}><i className="ph ph-download-simple" aria-hidden="true"></i>CSV</button>
+        <button className="btn ghost" onClick={syncSheet} disabled={syncing || !list.length}
+          title="New sessions are copied automatically; this sends all of them again (no duplicates)">
+          <i className={`ph ph-${syncing ? "arrows-clockwise spin" : "google-drive-logo"}`} aria-hidden="true"></i>
+          {syncing ? "Copying…" : "Copy to Google Sheet"}
+        </button>
       </div>
+      {syncMsg && <p className={`form-msg ${syncMsg.tone}`} role="status">{syncMsg.text}</p>}
 
       {state.loading && !state.data ? <Empty icon="hourglass">Loading payments…</Empty>
         : !list.length ? <Empty icon="credit-card">No paid sessions yet. Every successful 1:1 payment shows up here.</Empty>

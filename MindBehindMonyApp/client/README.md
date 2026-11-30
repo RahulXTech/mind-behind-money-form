@@ -178,8 +178,13 @@ One password-protected page for the owner:
   and send the time to the customer on WhatsApp with one click.
 - **Form submissions**: every website form, search, CSV export, all answers per person.
 
-All of it is read from **MongoDB** (database `mindbehindmoney`): `bookings` (paid sessions + meeting times),
-`submissions` (website forms) and `settings` (prices). The website saves each form to MongoDB through the server
+All of it is read from **MongoDB** (database `mindbehindmoney`), one collection — and one schema — per kind of data
+(`server/lib/schemas.js`, visible in Atlas → collection → Validation): `bookings` (paid sessions + meeting times),
+`submissions` (website forms) and `settings` (prices).
+
+The Google Sheet keeps a copy in two separate tabs: **Responses** (website forms, sent by the website) and
+**1:1 Sessions** (paid sessions, sent by the server right after each payment and again when a meeting time changes;
+the **Copy to Google Sheet** button on the 1:1 payments tab sends all of them again without duplicates). The website saves each form to MongoDB through the server
 (`POST /api/submit-form`) and, as before, to the Google Sheet as a backup copy (which also sends the e-mail alert);
 the visitor sees "done" as soon as either one has it.
 - **Prices & sessions**: change the price (₹) and length (minutes) of each 1:1 session. The website shows

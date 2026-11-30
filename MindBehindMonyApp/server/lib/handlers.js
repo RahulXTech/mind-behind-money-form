@@ -50,17 +50,24 @@ let defaults = null;
 export function defaultHandlers() {
   if (!defaults) {
     const planStore = makePlanStore({ getSettings: settings });
-    const service = makeBookingService({ getRazorpay: razorpayFromEnv, getBookings: bookings, getPlans: planStore.getPlans });
+    const sheet = makeSheetReader();
+    const service = makeBookingService({
+      getRazorpay: razorpayFromEnv,
+      getBookings: bookings,
+      getPlans: planStore.getPlans,
+      // Every new paid session is also copied to the Google Sheet ("1:1 Sessions" tab) when the Sheet is connected
+      onConfirmed: (doc) => (sheet.configured() ? sheet.syncBookings([doc]) : undefined),
+    });
     const processWebhook = makeWebhookProcessor({
       service,
       getSecrets: () => ({ webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET, keySecret: process.env.RAZORPAY_KEY_SECRET }),
     });
-    const forms = makeSubmissionService({ getSubmissions: submissions, sheet: makeSheetReader() });
+    const forms = makeSubmissionService({ getSubmissions: submissions, sheet });
     defaults = makeHandlers(service, processWebhook, {
       submissions: forms,
       admin: makeAdminHandler({
         auth: makeAdminAuth(),
-        service: makeAdminService({ getBookings: bookings, planStore, submissions: forms }),
+        service: makeAdminService({ getBookings: bookings, planStore, submissions: forms, sheet }),
       }),
       plans: makePlansHandler({ planStore }),
     });

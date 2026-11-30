@@ -5,6 +5,7 @@
 //   GET  /api/admin/bookings                                        → { bookings }   paid 1:1 sessions, newest first
 //   GET  /api/admin/submissions                                     → { rows, total } website form (MongoDB), newest first
 //   POST /api/admin/import-sheet                                    → copy older Google Sheet rows into MongoDB (once)
+//   POST /api/admin/sync-sheet                                      → copy all 1:1 sessions to the Sheet's "1:1 Sessions" tab
 //   GET  /api/admin/plans                                           → { plans, updatedAt, limits }
 //   POST /api/admin/plans        { plans: { "15min": { amount, minutes }, … } }
 //   POST /api/admin/meeting      { bookingId, at, status, note }     → { booking }    set / clear a session's meeting time
@@ -122,8 +123,16 @@ export function validateMeeting(body = {}, now = new Date()) {
  * @param {() => Promise<object>} deps.getBookings  MongoDB "bookings" collection
  * @param {ReturnType<import("./plans.js").makePlanStore>} deps.planStore
  * @param {ReturnType<import("./submissions.js").makeSubmissionService>} deps.submissions  form submissions (MongoDB)
+ * @param {{ configured(): boolean, syncBookings(list: object[]): Promise<{added: number, updated: number}> }} [deps.sheet]
+ *        copy of the 1:1 sessions in the Google Sheet ("1:1 Sessions" tab)
  */
-export function makeAdminService({ getBookings, planStore, submissions, now = () => new Date() }) {
+export function makeAdminService({ getBookings, planStore, submissions, sheet, now = () => new Date(), log = console }) {
+  // Keeps the Google Sheet copy in step after a change here; never delays or fails the admin action.
+  const copyToSheet = (docs) => {
+    if (!sheet?.configured()) return;
+    sheet.syncBookings(docs).catch((err) => log.error("[admin] could not update the Google Sheet:", err?.message ?? err));
+  };
+
   return {
     async bookings() {
       const col = await getBookings();
@@ -132,6 +141,20 @@ export function makeAdminService({ getBookings, planStore, submissions, now = ()
     },
 
     submissions: () => submissions.list(),
+
+    /** Sends every 1:1 session to the Google Sheet's "1:1 Sessions" tab (adds missing rows, refreshes the rest). */
+    async syncSheet() {
+      if (!sheet) return reply(503, { error: "The Google Sheet is not connected", code: "not_configured" });
+      const col = await getBookings();
+      const docs = await col.find({}).sort({ createdAt: 1 }).limit(MAX_BOOKINGS).toArray();
+      try {
+        const r = await sheet.syncBookings(docs);
+        return reply(200, { ...r, total: docs.length });
+      } catch (err) {
+        if (err?.name !== "SheetError") throw err;
+        return reply(err.code === "not_configured" ? 503 : 502, { error: err.message, code: err.code });
+      }
+    },
     importSheet: () => submissions.importFromSheet(),
 
     async getPlans() {
@@ -153,6 +176,7 @@ export function makeAdminService({ getBookings, planStore, submissions, now = ()
       const r = await col.updateOne({ _id: bookingId }, { $set: { meeting } });
       if (!r.matchedCount) return reply(404, { error: "Booking not found" });
       const doc = await col.findOne({ _id: bookingId });
+      copyToSheet([doc]);
       return reply(200, { booking: bookingForAdmin(doc) });
     },
   };
@@ -172,6 +196,7 @@ export function makeAdminHandler({ auth, service, log = console }) {
     "GET bookings": () => service.bookings(),
     "GET submissions": () => service.submissions(),
     "POST import-sheet": () => service.importSheet(),
+    "POST sync-sheet": () => service.syncSheet(),
     "GET plans": () => service.getPlans(),
     "POST plans": (body) => service.savePlans(body),
     "POST meeting": (body) => service.setMeeting(body),
