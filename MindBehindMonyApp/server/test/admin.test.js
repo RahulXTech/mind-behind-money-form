@@ -9,6 +9,7 @@ import { makeBookingService } from "../lib/payments.js";
 import { makePlanStore, PLANS, validatePlans } from "../lib/plans.js";
 import { createRazorpay } from "../lib/razorpay.js";
 import { makeSheetReader, sheetConfigFromEnv } from "../lib/sheet.js";
+import { makeSubmissionService } from "../lib/submissions.js";
 import { fakeBookings, fakeRazorpayApi, fakeSettings, quietLog, VALID_DETAILS } from "./fakes.js";
 
 const PASSWORD = "correct horse battery";
@@ -215,14 +216,15 @@ test("sheet: sends action=list + token, returns rows; refused token → clear er
 // ---------------- Over HTTP ----------------
 
 const ctx = setup();
-const sheetState = { answer: { result: "ok", total: 1, rows: [{ timestamp: "2026-11-30T10:00:00.000Z", name: "Lead One" }] } };
-const sheet = { async list() { if (sheetState.answer.result !== "ok") throw Object.assign(new Error("not connected"), { name: "SheetError", code: "not_configured" }); return sheetState.answer; } };
-const adminService = makeAdminService({ getBookings: async () => ctx.col, planStore: ctx.planStore, sheet, log: quietLog() });
+const formsCol = fakeBookings();
+const forms = makeSubmissionService({ getSubmissions: async () => formsCol, log: quietLog() });
+const adminService = makeAdminService({ getBookings: async () => ctx.col, planStore: ctx.planStore, submissions: forms });
 const auth = makeAdminAuth({ getPassword: () => PASSWORD });
 let server, base;
 
 before(async () => {
   server = createApp(makeHandlers(ctx.service, null, {
+    submissions: forms,
     admin: makeAdminHandler({ auth, service: adminService, log: quietLog() }),
     plans: makePlansHandler({ planStore: ctx.planStore, log: quietLog() }),
   }));
@@ -319,15 +321,20 @@ test("HTTP: change prices from the admin page → the public /api/plans and new 
   await ctx.planStore.savePlans({ "45min": { amount: 999, minutes: 45 } }); // reset for other tests
 });
 
-test("HTTP: form submissions come from the sheet; not connected → 503 with the reason", async () => {
+test("HTTP: website form → MongoDB → admin page (newest first)", async () => {
   const token = await signIn();
+  const form = { name: "Lead One", mobile: "+91 9876500001", email: "Lead@Example.com", city: "Delhi", help: "मार्केटिंग", source: "direct", userAgent: "test" };
+  const saved = await call("/api/submit-form", { method: "POST", body: form });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  assert.equal(saved.json.result, "success");
+  await call("/api/submit-form", { method: "POST", body: { ...form, name: "Lead Two", mobile: "+91 9876500002" } });
+  formsCol.docs.at(-1).createdAt = new Date(Date.now() + 1000);
+
   const r = await call("/api/admin/submissions", { token });
   assert.equal(r.status, 200);
-  assert.equal(r.json.total, 1);
-  assert.equal(r.json.rows[0].name, "Lead One");
-
-  sheetState.answer = { result: "error" };
-  const off = await call("/api/admin/submissions", { token });
-  assert.equal(off.status, 503);
-  assert.equal(off.json.code, "not_configured");
+  assert.equal(r.json.total, 2);
+  assert.deepEqual(r.json.rows.map((x) => x.name), ["Lead Two", "Lead One"]);
+  assert.equal(r.json.rows[1].email, "lead@example.com");
+  assert.equal(r.json.rows[1].origin, "website");
+  assert.ok(r.json.rows[1].timestamp && !("_id" in r.json.rows[1]));
 });

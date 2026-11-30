@@ -5,6 +5,19 @@ import { CALL_TIMES, COUNTRY_CODES, ChipContent, RULES, cx } from "./shared.jsx"
 import Booking from "./Booking.jsx";
 import { planLabel, usePlans } from "./plans.js";
 
+/** POSTs JSON (or a URLSearchParams form body) and checks the answer; throws when it is not a success. */
+async function sendJson(url, body, ok) {
+  const isForm = body instanceof URLSearchParams;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: isForm ? undefined : { "Content-Type": "application/json" },
+    body: isForm ? body : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !ok(data)) throw new Error(`${url.split("?")[0]}: ${data.error || `request failed (${res.status})`}`);
+  return data;
+}
+
 /* ================= Options (values are what the Google Sheet receives) ================= */
 const HELP = [
   { value: "नया बिज़नेस शुरू करना", icon: "rocket-launch" },
@@ -279,16 +292,23 @@ export default function App() {
     const data = collect();
     setLoading(true);
     try {
-      if (!isConfigured) {
-        console.warn("[Mind Behind Money] SCRIPT_URL is not set in src/config.js — demo mode, nothing was saved.", data);
+      if (!isConfigured && !CONFIG.API_URL) {
+        console.warn("[Mind Behind Money] SCRIPT_URL and API_URL are not set in src/config.js — demo mode, nothing was saved.", data);
         await new Promise((r) => setTimeout(r, 900));
       } else {
-        const res = await fetch(CONFIG.SCRIPT_URL, {
-          method: "POST",
-          body: new URLSearchParams(data), // simple request: no CORS preflight
-        });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok || json.result !== "success") throw new Error(json.error || `Request failed (${res.status})`);
+        // Saved in two places at once: MongoDB (the admin page reads it) and the Google Sheet (backup + e-mail alert).
+        // The visitor sees "done" as soon as one of them has it.
+        const saves = [];
+        if (CONFIG.API_URL) {
+          saves.push(sendJson(CONFIG.API_URL.replace(/\/+$/, "") + "/api/submit-form", data, (json) => json.result === "success"));
+        }
+        if (isConfigured) {
+          // simple request (form body): no CORS preflight
+          saves.push(sendJson(CONFIG.SCRIPT_URL, new URLSearchParams(data), (json) => json.result === "success"));
+        }
+        const results = await Promise.allSettled(saves);
+        results.filter((r) => r.status === "rejected").forEach((r) => console.error(r.reason));
+        if (!results.some((r) => r.status === "fulfilled")) throw new Error("The form could not be saved");
       }
       showSuccess(data);
     } catch (err) {

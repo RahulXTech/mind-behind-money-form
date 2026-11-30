@@ -176,7 +176,12 @@ One password-protected page for the owner:
   Open a payment to see the customer's full payment history (matched by email or phone), set the
   **meeting date & time**, status (scheduled / completed / cancelled / no-show) and a private note,
   and send the time to the customer on WhatsApp with one click.
-- **Form submissions**: every website form from the Google Sheet, search, CSV export, all answers per person.
+- **Form submissions**: every website form, search, CSV export, all answers per person.
+
+All of it is read from **MongoDB** (database `mindbehindmoney`): `bookings` (paid sessions + meeting times),
+`submissions` (website forms) and `settings` (prices). The website saves each form to MongoDB through the server
+(`POST /api/submit-form`) and, as before, to the Google Sheet as a backup copy (which also sends the e-mail alert);
+the visitor sees "done" as soon as either one has it.
 - **Prices & sessions**: change the price (₹) and length (minutes) of each 1:1 session. The website shows
   the new values within about a minute, new payments use them at once, and anyone already paying keeps
   the price they saw.
@@ -185,7 +190,9 @@ Setup (once):
 
 1. **Server** (Hostinger → Node.js → Environment variables): add `ADMIN_PASSWORD` (12+ characters). That is the
    sign-in password; changing it signs everyone out.
-2. **Form submissions** (the page needs read access to the Google Sheet):
+2. **Older form submissions** (optional, once): forms sent before this update are only in the Google Sheet. To copy
+   them into MongoDB, connect the Sheet, then press **Import from Google Sheet** on the Form submissions tab (safe to
+   press again; it never makes duplicates):
    1. Apps Script: paste the new `google-apps-script/Code.gs`, save.
    2. Apps Script → **Project Settings → Script properties** → add `ADMIN_READ_TOKEN` = a long random value
       (24+ characters).

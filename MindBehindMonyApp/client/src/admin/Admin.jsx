@@ -1,6 +1,6 @@
 /* ============ Admin page (/admin/) ============
  * Sign in with ADMIN_PASSWORD (set on the server) → summary, 1:1 payments (+ meeting times), form submissions,
- * prices & session lengths. All data comes from the server's /api/admin/* endpoints.
+ * prices & session lengths. Everything is read from MongoDB through the server's /api/admin/* endpoints.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, inr, session } from "./lib.js";
@@ -155,7 +155,7 @@ function Dashboard({ token, onSignOut }) {
       <main className="content">
         <section className="stats" aria-label="Summary">
           <Stat icon="list-checks" label="Form submissions" value={forms.data ? forms.data.total.toLocaleString("en-IN") : forms.error ? "—" : "…"}
-            sub={forms.data ? `${stats.formsThisMonth} this month` : forms.error ? "Not connected" : ""} />
+            sub={forms.data ? `${stats.formsThisMonth} this month` : forms.error ? "Could not load" : ""} />
           <Stat icon="users-three" label="Paid 1:1 sessions" value={bookings.data ? list.length : "…"} sub={bookings.data ? `${stats.monthCount} this month` : ""} />
           <Stat icon="currency-inr" label="Total collected" value={bookings.data ? inr(stats.revenue) : "…"} sub={bookings.data ? `${inr(stats.monthRevenue)} this month` : ""} />
           <Stat icon="calendar-check" label="Meetings" value={bookings.data ? stats.upcoming : "…"}
@@ -173,7 +173,7 @@ function Dashboard({ token, onSignOut }) {
 
         <section role="tabpanel">
           {tab === "payments" && <Payments state={bookings} forms={rows} call={call} onUpdated={updateBooking} />}
-          {tab === "forms" && <Submissions state={forms} bookings={list} />}
+          {tab === "forms" && <Submissions state={forms} bookings={list} call={call} onImported={load} />}
           {tab === "prices" && <Prices state={plans} call={call} onSaved={(data) => setPlans({ loading: false, data, error: null })} />}
         </section>
       </main>

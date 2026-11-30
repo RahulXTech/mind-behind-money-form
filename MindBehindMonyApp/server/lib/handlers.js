@@ -1,15 +1,17 @@
 // HTTP handlers (Vercel-style req/res) around the booking service, the webhook processor and the admin API.
-import { makeAdminAuth, makeAdminHandler, makeAdminService, makePlansHandler } from "./admin.js";
-import { bookings, settings } from "./db.js";
+import { clientIp, makeAdminAuth, makeAdminHandler, makeAdminService, makePlansHandler } from "./admin.js";
+import { bookings, settings, submissions } from "./db.js";
 import { handleCors, readBody } from "./http.js";
 import { makeBookingService } from "./payments.js";
 import { makePlanStore } from "./plans.js";
 import { razorpayFromEnv } from "./razorpay.js";
 import { makeSheetReader } from "./sheet.js";
+import { makeRateLimiter, makeSubmissionService } from "./submissions.js";
 import { makeWebhookProcessor } from "./webhook.js";
 
-/** @param {object} [extra] { admin, plans } handlers from makeAdminHandler / makePlansHandler */
+/** @param {object} [extra] { admin, plans } from makeAdminHandler / makePlansHandler; { submissions } from makeSubmissionService */
 export function makeHandlers(service, processWebhook, extra = {}) {
+  const formLimit = extra.formLimit ?? makeRateLimiter();
   const wrap = (fn) => async (req, res) => {
     if (handleCors(req, res)) return;
     const { status, json } = await fn(readBody(req));
@@ -30,6 +32,14 @@ export function makeHandlers(service, processWebhook, extra = {}) {
       });
       res.status(status).json(json);
     },
+    // Website form → MongoDB. Limited per address so a script can't flood the database.
+    async submitForm(req, res) {
+      if (!extra.submissions) return res.status(404).json({ error: "Not found" });
+      if (handleCors(req, res)) return;
+      if (!formLimit(clientIp(req))) return res.status(429).json({ error: "Too many forms from this connection. Please try again later." });
+      const { status, json } = await extra.submissions.submit(readBody(req));
+      res.status(status).json(json);
+    },
     admin: extra.admin,
     plans: extra.plans,
   };
@@ -45,10 +55,12 @@ export function defaultHandlers() {
       service,
       getSecrets: () => ({ webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET, keySecret: process.env.RAZORPAY_KEY_SECRET }),
     });
+    const forms = makeSubmissionService({ getSubmissions: submissions, sheet: makeSheetReader() });
     defaults = makeHandlers(service, processWebhook, {
+      submissions: forms,
       admin: makeAdminHandler({
         auth: makeAdminAuth(),
-        service: makeAdminService({ getBookings: bookings, planStore, sheet: makeSheetReader() }),
+        service: makeAdminService({ getBookings: bookings, planStore, submissions: forms }),
       }),
       plans: makePlansHandler({ planStore }),
     });

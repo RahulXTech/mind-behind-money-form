@@ -3,7 +3,8 @@
 //   POST /api/admin/login        { password }                       → { token, expiresAt }
 //   GET  /api/admin/session                                         → { ok: true }   (is the token still valid?)
 //   GET  /api/admin/bookings                                        → { bookings }   paid 1:1 sessions, newest first
-//   GET  /api/admin/submissions                                     → { rows, total } website form, from the Google Sheet
+//   GET  /api/admin/submissions                                     → { rows, total } website form (MongoDB), newest first
+//   POST /api/admin/import-sheet                                    → copy older Google Sheet rows into MongoDB (once)
 //   GET  /api/admin/plans                                           → { plans, updatedAt, limits }
 //   POST /api/admin/plans        { plans: { "15min": { amount, minutes }, … } }
 //   POST /api/admin/meeting      { bookingId, at, status, note }     → { booking }    set / clear a session's meeting time
@@ -120,9 +121,9 @@ export function validateMeeting(body = {}, now = new Date()) {
  * @param {object} deps
  * @param {() => Promise<object>} deps.getBookings  MongoDB "bookings" collection
  * @param {ReturnType<import("./plans.js").makePlanStore>} deps.planStore
- * @param {{ list(): Promise<{rows: object[], total: number}> }} deps.sheet
+ * @param {ReturnType<import("./submissions.js").makeSubmissionService>} deps.submissions  form submissions (MongoDB)
  */
-export function makeAdminService({ getBookings, planStore, sheet, now = () => new Date(), log = console }) {
+export function makeAdminService({ getBookings, planStore, submissions, now = () => new Date() }) {
   return {
     async bookings() {
       const col = await getBookings();
@@ -130,15 +131,8 @@ export function makeAdminService({ getBookings, planStore, sheet, now = () => ne
       return reply(200, { bookings: docs.map(bookingForAdmin), limit: MAX_BOOKINGS });
     },
 
-    async submissions() {
-      try {
-        return reply(200, await sheet.list());
-      } catch (err) {
-        if (err?.name !== "SheetError") throw err;
-        log.error("[admin] submissions:", err.message);
-        return reply(err.code === "not_configured" ? 503 : 502, { error: err.message, code: err.code });
-      }
-    },
+    submissions: () => submissions.list(),
+    importSheet: () => submissions.importFromSheet(),
 
     async getPlans() {
       return reply(200, await planStore.getPlansInfo());
@@ -177,6 +171,7 @@ export function makeAdminHandler({ auth, service, log = console }) {
     "GET session": async () => reply(200, { ok: true }),
     "GET bookings": () => service.bookings(),
     "GET submissions": () => service.submissions(),
+    "POST import-sheet": () => service.importSheet(),
     "GET plans": () => service.getPlans(),
     "POST plans": (body) => service.savePlans(body),
     "POST meeting": (body) => service.setMeeting(body),

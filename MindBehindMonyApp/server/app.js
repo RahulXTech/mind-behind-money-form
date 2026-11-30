@@ -4,6 +4,7 @@
 //   POST /api/verify-payment     → confirm a payment          (from the website)
 //   POST /api/razorpay-webhook   → payment.captured recovery  (from Razorpay)
 //   GET  /api/plans              → current session prices      (from the website)
+//   POST /api/submit-form        → save the website form       (from the website, MongoDB "submissions")
 //   *    /api/admin/*            → admin page API (lib/admin.js), password-protected
 import http from "node:http";
 
@@ -17,6 +18,7 @@ export function createApp(handlers, { diagnostics } = {}) {
     "/api/verify-payment": [handlers.verifyPayment, MAX_BODY],
     "/api/razorpay-webhook": [handlers.razorpayWebhook, MAX_WEBHOOK_BODY],
     "/api/plans": [handlers.plans, MAX_BODY],
+    "/api/submit-form": [handlers.submitForm, MAX_BODY],
   };
 
   return http.createServer(async (req, res) => {

@@ -1,4 +1,5 @@
-/* Form submissions: every website form, read from the Google Sheet through the server. */
+/* Form submissions: every website form, stored in MongoDB ("submissions"). Older forms that only exist in the
+ * Google Sheet can be copied in once with "Import from Google Sheet". */
 import { useMemo, useState } from "react";
 import { Details, Drawer, Empty, Notice } from "./ui.jsx";
 import { downloadCsv, fmtDate, fmtDateTime, inr, matches, samePerson, whatsappLink } from "./lib.js";
@@ -13,17 +14,33 @@ const FIELDS = [
   ["callTime", "Best time to call"], ["source", "Page"], ["userAgent", "Device"],
 ];
 
-export default function Submissions({ state, bookings }) {
+export default function Submissions({ state, bookings, call, onImported }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(null);
+  const [importing, setImporting] = useState(false);
+  const [importMsg, setImportMsg] = useState(null);
+
+  async function importSheet() {
+    setImporting(true);
+    setImportMsg(null);
+    try {
+      const r = await call("/api/admin/import-sheet", { method: "POST", body: {} });
+      setImportMsg({ tone: "ok", text: r.imported
+        ? `Imported ${r.imported} older ${r.imported === 1 ? "submission" : "submissions"} from the Google Sheet.`
+        : "Nothing new to import — every Google Sheet row is already here." });
+      if (r.imported) onImported();
+    } catch (err) {
+      setImportMsg({ tone: "bad", text: err.message, setup: err.code === "not_configured" || err.code === "unauthorized" });
+    } finally {
+      setImporting(false);
+    }
+  }
   const rows = state.data?.rows ?? [];
 
   const shown = useMemo(() => rows.filter((r) => matches(q, r.name, r.mobile, r.email, r.city, r.businessName, r.industry, r.help, r.problem)), [rows, q]);
 
   if (state.error && !state.data) {
-    return state.error.code === "not_configured" ? <SetupHelp message={state.error.message} /> : (
-      <Notice tone="bad" icon="warning">Could not load form submissions: {state.error.message}</Notice>
-    );
+    return <Notice tone="bad" icon="warning">Could not load form submissions: {state.error.message}</Notice>;
   }
 
   return (
@@ -38,16 +55,21 @@ export default function Submissions({ state, bookings }) {
             [[(r) => fmtDateTime(r.timestamp), "Submitted on"], ...FIELDS], shown)}>
           <i className="ph ph-download-simple" aria-hidden="true"></i>CSV
         </button>
+        <button className="btn ghost" onClick={importSheet} disabled={importing} title="Copy older forms from the Google Sheet into MongoDB (safe to run again)">
+          <i className={`ph ph-${importing ? "arrows-clockwise spin" : "file-arrow-down"}`} aria-hidden="true"></i>
+          {importing ? "Importing…" : "Import from Google Sheet"}
+        </button>
       </div>
+      {importMsg && (importMsg.setup ? <SetupHelp message={importMsg.text} /> : <p className={`form-msg ${importMsg.tone}`} role="status">{importMsg.text}</p>)}
 
       {state.loading && !state.data ? <Empty icon="hourglass">Loading form submissions…</Empty>
-        : !rows.length ? <Empty icon="list-checks">No form submissions yet.</Empty>
+        : !rows.length ? <Empty icon="list-checks">No form submissions in MongoDB yet. New website forms appear here; older ones can be copied in with “Import from Google Sheet”.</Empty>
         : !shown.length ? <Empty icon="magnifying-glass">Nothing matches this search.</Empty>
         : (
           <>
             <p className="count">
               {shown.length === rows.length ? `${rows.length} submissions` : `${shown.length} of ${rows.length} submissions`}
-              {state.data.total > rows.length && ` (newest ${rows.length} of ${state.data.total} shown — open the Google Sheet for the rest)`}
+              {state.data.total > rows.length && ` (newest ${rows.length} of ${state.data.total} shown — use CSV or MongoDB for the rest)`}
             </p>
             <div className="table-wrap">
               <table className="table">
@@ -62,7 +84,7 @@ export default function Submissions({ state, bookings }) {
                       <td>{r.city}</td>
                       <td className="hide-md">{r.businessName}<small>{r.industry}</small></td>
                       <td className="hide-md">{r.revenue}</td>
-                      <td className="clip">{r.help}</td>
+                      <td className="help"><span className="clip">{r.help}</span></td>
                     </tr>
                   ))}
                 </tbody>
@@ -95,7 +117,12 @@ function SubmissionDetail({ row, bookings }) {
           Booked {paid.length} paid 1:1 {paid.length === 1 ? "session" : "sessions"} · {inr(paid.reduce((s, b) => s + (b.amount || 0), 0))} — see “1:1 payments”.
         </Notice>
       )}
-      <Details rows={[["Submitted on", fmtDateTime(row.timestamp)], ...FIELDS.map(([k, label]) => [label, row[k]])]} />
+      <Details rows={[
+        ["Submitted on", fmtDateTime(row.timestamp)],
+        ...FIELDS.map(([k, label]) => [label, row[k]]),
+        ["Saved by", row.origin === "google-sheet" ? "Imported from the Google Sheet" : "Website"],
+        ["Record ID", row.id && <span className="mono">{row.id}</span>],
+      ]} />
     </>
   );
 }
@@ -103,7 +130,7 @@ function SubmissionDetail({ row, bookings }) {
 function SetupHelp({ message }) {
   return (
     <div className="card soft setup">
-      <h3><i className="ph ph-plug" aria-hidden="true"></i> Connect the Google Sheet</h3>
+      <h3><i className="ph ph-plug" aria-hidden="true"></i> Connect the Google Sheet to import older forms</h3>
       <p className="muted">{message}</p>
       <ol>
         <li>Open your Google Sheet → <b>Extensions → Apps Script</b>, replace <code>Code.gs</code> with the new version from the project, and save.</li>

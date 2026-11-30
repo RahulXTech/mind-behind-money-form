@@ -18,6 +18,18 @@ async function database() {
   return client.db(process.env.MONGODB_DB || "mindbehindmoney");
 }
 
+let submissionIndex = null;
+/** Website form submissions (newest first on the admin page). */
+export async function submissions() {
+  const col = (await database()).collection("submissions");
+  submissionIndex ??= col.createIndex({ createdAt: -1 }, { name: "by_date" }).catch((err) => {
+    submissionIndex = null;
+    throw err;
+  });
+  await submissionIndex;
+  return col;
+}
+
 /** Admin-editable settings (document _id "plans": session prices + lengths). */
 export async function settings() {
   return (await database()).collection("settings");

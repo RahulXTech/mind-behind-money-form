@@ -232,7 +232,8 @@ label .muted { font-weight: 400; }
   .table td:nth-child(2) strong { display: block; }
   .table td:first-child small { display: none; }
   .table .num { text-align: left; font-weight: 600; }
-  .table .clip { flex-basis: 100%; max-width: none; color: var(--ink-soft); font-size: 13px; }
+  .table td.help { flex-basis: 100%; color: var(--ink-soft); font-size: 13px; }
+  .table .clip { max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .overlay, .drawer, .spin { animation: none; }

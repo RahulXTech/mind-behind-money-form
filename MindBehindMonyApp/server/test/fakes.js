@@ -77,20 +77,35 @@ export function fakeBookings() {
       docs.push(structuredClone(doc));
       return { insertedId: doc._id };
     },
-    // Only what the admin API uses: find({}).sort({ field: -1 }).limit(n).toArray() and updateOne({ _id }, { $set }).
-    find() {
+    // Only what the admin API uses: find(equalityFilter).sort({ field: ±1 }).limit(n).toArray(), countDocuments,
+    // updateOne({ _id }, { $set }) and bulkWrite([{ updateOne: { filter: { _id }, update: { $setOnInsert }, upsert } }]).
+    find(query = {}) {
       let sortKey = null, dir = 1, max = Infinity;
       const cursor = {
         sort(spec) { [[sortKey, dir]] = Object.entries(spec); return cursor; },
         limit(n) { max = n; return cursor; },
         async toArray() {
           await tick();
-          const list = docs.map((d) => structuredClone(d));
+          const list = docs.filter((doc) => Object.entries(query).every(([k, v]) => get(doc, k) === v)).map((d) => structuredClone(d));
           if (sortKey) list.sort((a, b) => (get(a, sortKey) > get(b, sortKey) ? dir : get(a, sortKey) < get(b, sortKey) ? -dir : 0));
           return list.slice(0, max);
         },
       };
       return cursor;
+    },
+    async countDocuments(query = {}) {
+      await tick();
+      return docs.filter((doc) => Object.entries(query).every(([k, v]) => get(doc, k) === v)).length;
+    },
+    async bulkWrite(ops) {
+      await tick();
+      let upsertedCount = 0;
+      for (const { updateOne: { filter, update, upsert } } of ops) {
+        if (docs.some((d) => d._id === filter._id) || !upsert) continue;
+        docs.push(structuredClone({ ...update.$setOnInsert, _id: filter._id }));
+        upsertedCount++;
+      }
+      return { upsertedCount };
     },
     async updateOne(query, { $set }) {
       await tick();
