@@ -17,6 +17,7 @@ const FORM_FIELDS = {
   businessType: str(100), industry: str(100), businessAge: str(60), social: str(150), website: str(150),
   revenue: str(60), marketingSpend: str(60), marketingBudget: str(60), problem: str(170), goal: str(300),
   startWhen: str(60), heardFrom: str(100), callTime: str(30), source: str(200), userAgent: str(300),
+  language: { enum: ["", "hi", "hinglish", "en"], description: "language the visitor used; answers are stored in English" },
 };
 
 export const SCHEMAS = {

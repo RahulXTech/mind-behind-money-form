@@ -11,6 +11,7 @@ import { PLANS } from "./plans.js";
 import { RazorpayError } from "./razorpay.js";
 import { fromOrderNotes, newBookingId, toOrderNotes, validateDetails } from "./booking.js";
 import { toClient } from "./http.js";
+import { optionToEnglish } from "./english.js";
 
 export const ORDER_ID = /^order_[A-Za-z0-9]{6,40}$/;
 export const PAYMENT_ID = /^pay_[A-Za-z0-9]{6,40}$/;
@@ -104,6 +105,7 @@ export function makeBookingService({ getRazorpay, getBookings, getPlans = async 
         id: bookingId,
         createdAt: at,
         ...details,
+        ...(details.timeSlot && { timeSlot: optionToEnglish(details.timeSlot) }), // stored in English (old orders only)
         minutes,
         amount,
         currency: "INR",

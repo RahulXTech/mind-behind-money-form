@@ -275,6 +275,7 @@ export default function App() {
       callTime: pick("callTime"),
       source: document.referrer || "direct",
       userAgent: navigator.userAgent,
+      language: lang, // MongoDB stores the answers in English; this records which language the visitor used
     };
   }
 

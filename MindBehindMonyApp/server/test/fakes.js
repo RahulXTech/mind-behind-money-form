@@ -57,6 +57,8 @@ export function fakeRazorpayApi({ keyId = "rzp_test_FAKEKEY", keySecret = "fake_
 export function fakeBookings() {
   const docs = [];
   const get = (obj, path) => path.split(".").reduce((v, k) => v?.[k], obj);
+  const matchValue = (v, cond) => (cond && typeof cond === "object" && "$regex" in cond ? typeof v === "string" && new RegExp(cond.$regex).test(v) : v === cond);
+  const matches = (doc, query) => Object.entries(query).every(([k, cond]) => (k === "$or" ? cond.some((q) => matches(doc, q)) : matchValue(get(doc, k), cond)));
   const unique = ["_id", "payment.orderId", "payment.paymentId"];
   const tick = () => new Promise((r) => setImmediate(r)); // lets concurrent requests interleave like real I/O
   return {
@@ -86,7 +88,7 @@ export function fakeBookings() {
         limit(n) { max = n; return cursor; },
         async toArray() {
           await tick();
-          const list = docs.filter((doc) => Object.entries(query).every(([k, v]) => get(doc, k) === v)).map((d) => structuredClone(d));
+          const list = docs.filter((doc) => matches(doc, query)).map((d) => structuredClone(d));
           if (sortKey) list.sort((a, b) => (get(a, sortKey) > get(b, sortKey) ? dir : get(a, sortKey) < get(b, sortKey) ? -dir : 0));
           return list.slice(0, max);
         },

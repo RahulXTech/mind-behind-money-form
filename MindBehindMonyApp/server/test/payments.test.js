@@ -68,7 +68,7 @@ test("create-order: an older page that still sends date + time slot keeps workin
   const r = await ctx.service.verifyCheckout(ctx.api.pay(orderId));
   assert.equal(r.status, 200);
   assert.equal(r.json.booking.preferredDate, "2026-12-10");
-  assert.equal(r.json.booking.timeSlot, "शाम");
+  assert.equal(r.json.booking.timeSlot, "Evening", "stored in English in MongoDB");
 });
 
 test("create-order: Razorpay down → 502, nothing stored", async () => {

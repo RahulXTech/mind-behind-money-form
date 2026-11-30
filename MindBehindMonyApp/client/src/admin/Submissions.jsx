@@ -120,6 +120,7 @@ function SubmissionDetail({ row, bookings }) {
       <Details rows={[
         ["Submitted on", fmtDateTime(row.timestamp)],
         ...FIELDS.map(([k, label]) => [label, row[k]]),
+        ["Form language", { hi: "Hindi", hinglish: "Hinglish", en: "English" }[row.language]],
         ["Saved by", row.origin === "google-sheet" ? "Imported from the Google Sheet" : "Website"],
         ["Record ID", row.id && <span className="mono">{row.id}</span>],
       ]} />

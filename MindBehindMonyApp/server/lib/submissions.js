@@ -5,14 +5,18 @@
 //   admin: importFromSheet()           → copies the older rows from the Google Sheet once (safe to run again)
 //
 // The website also still sends every form to the Google Sheet (backup copy + the Sheet's e-mail notification).
+//
+// Answers are stored in English whatever language the visitor used (lib/english.js); "language" records which one
+// it was (hi / hinglish / en). Forms saved in Hindi before that change are converted once (convertOldForms).
 import crypto from "node:crypto";
+import { formToEnglish, hasHindiChoice, OPTION_FIELDS } from "./english.js";
 
-// [key, max length] — same fields and limits as client/google-apps-script/Code.gs
+// [key, max length] — the Google Sheet's fields and limits (client/google-apps-script/Code.gs) + the form language
 export const FIELDS = [
   ["name", 80], ["mobile", 25], ["email", 120], ["city", 60], ["help", 300], ["businessName", 100], ["businessType", 100],
   ["industry", 100], ["businessAge", 60], ["social", 150], ["website", 150], ["revenue", 60], ["marketingSpend", 60],
   ["marketingBudget", 60], ["problem", 170], ["goal", 300], ["startWhen", 60], ["heardFrom", 100], ["callTime", 30],
-  ["source", 200], ["userAgent", 300],
+  ["source", 200], ["userAgent", 300], ["language", 10],
 ];
 const MAX_LIST = 5000;
 const reply = (status, json) => ({ status, json });
@@ -20,8 +24,9 @@ const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000B\u000C\u0
 
 /** Returns { fields } or { error }. Unknown keys are dropped. */
 export function validateSubmission(body = {}) {
-  const fields = Object.fromEntries(FIELDS.map(([k, max]) => [k, clean(body[k], max)]));
+  const fields = formToEnglish(Object.fromEntries(FIELDS.map(([k, max]) => [k, clean(body[k], max)])));
   fields.email = fields.email.toLowerCase();
+  if (!["hi", "hinglish", "en"].includes(fields.language)) fields.language = "";
   if (fields.name.length < 2) return { error: "Invalid name" };
   if (!/^\+\d{1,4} \d{6,14}$/.test(fields.mobile)) return { error: "Invalid mobile" };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(fields.email)) return { error: "Invalid email" };
@@ -41,7 +46,7 @@ export function submissionForAdmin(doc) {
 function fromSheetRow(row) {
   const at = new Date(row.timestamp);
   if (Number.isNaN(at.getTime())) return null;
-  const fields = Object.fromEntries(FIELDS.map(([k, max]) => [k, clean(row[k], max)]));
+  const fields = formToEnglish(Object.fromEntries(FIELDS.map(([k, max]) => [k, clean(row[k], max)])));
   fields.email = fields.email.toLowerCase();
   if (!fields.name && !fields.mobile && !fields.email) return null;
   const key = [at.toISOString(), fields.name, fields.mobile, fields.email].join("|");
@@ -54,6 +59,23 @@ function fromSheetRow(row) {
  * @param {{ list(): Promise<{rows: object[]}> }} [deps.sheet]  Google Sheet reader (for the one-time import)
  */
 export function makeSubmissionService({ getSubmissions, sheet, now = () => new Date(), log = console }) {
+  let converted = null; // once per server start
+
+  /** Forms saved with Hindi answer choices (before answers were stored in English) → English. */
+  async function convertOldForms(col) {
+    const hindi = "[ऀ-ॿ]";
+    const docs = await col.find({ $or: OPTION_FIELDS.map((k) => ({ [k]: { $regex: hindi } })) }).limit(10_000).toArray();
+    let count = 0;
+    for (const doc of docs.filter(hasHindiChoice)) {
+      const english = formToEnglish(doc);
+      const $set = Object.fromEntries(OPTION_FIELDS.filter((k) => english[k] !== doc[k]).map((k) => [k, english[k]]));
+      await col.updateOne({ _id: doc._id }, { $set });
+      count++;
+    }
+    if (count) log.error(`[submissions] converted ${count} older form(s) to English`);
+    return count;
+  }
+
   return {
     async submit(body) {
       const { fields, error } = validateSubmission(body);
@@ -72,6 +94,8 @@ export function makeSubmissionService({ getSubmissions, sheet, now = () => new D
 
     async list() {
       const col = await getSubmissions();
+      converted ??= convertOldForms(col).catch((err) => { converted = null; log.error("[submissions] English conversion:", err?.message ?? err); });
+      await converted;
       const [docs, total] = await Promise.all([
         col.find({}).sort({ createdAt: -1 }).limit(MAX_LIST).toArray(),
         col.countDocuments({}),
