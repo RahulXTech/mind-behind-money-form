@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { CONFIG } from "./config.js";
 import { translate } from "./translations.js";
 import { CALL_TIMES, COUNTRY_CODES, ChipContent, RULES, cx } from "./shared.jsx";
-import { planLabel, usePlans } from "./plans.js";
 
 /** POSTs JSON (or a URLSearchParams form body) and checks the answer; throws when it is not a success. */
 async function sendJson(url, body, ok) {
@@ -134,7 +133,6 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState({ show: false, msg: "" });
   const [done, setDone] = useState(null); // { first } once submitted
-  const plans = usePlans(); // current prices + lengths (admin-editable, from the server)
 
   const cardRef = useRef(null);
   const honeypotRef = useRef(null);
@@ -324,27 +322,6 @@ export default function App() {
     setDone({ first: data.name.split(/\s+/)[0] });
     coinRain();
   }
-
-  // ---------- 1:1 session booking: a separate website (CONFIG.PAID_URL) ----------
-  const sessionCta = (
-    <a className="session-cta" href={CONFIG.PAID_URL}>
-      <span className="cta-icon" aria-hidden="true"><i className="ph ph-video-camera"></i></span>
-      <span className="cta-body">
-        <span className="cta-badge"><i className="ph ph-star" aria-hidden="true"></i>{t("सबसे ज़्यादा फ़ायदेमंद")}</span>
-        <strong className="cta-title">{t("1:1 कंसल्टेंट मीटिंग बुक करें")}</strong>
-        <small className="cta-sub">{t("अपने बिज़नेस पर एक्सपर्ट से सीधी बात")}</small>
-      </span>
-      <span className="cta-plans">
-        {plans.map((p) => (
-          <span className="cta-plan" key={p.id}>{planLabel(t, p.minutes)} <b>₹{p.amount.toLocaleString("en-IN")}</b></span>
-        ))}
-      </span>
-      <span className="cta-foot">
-        <span className="cta-trust"><i className="ph ph-shield-check" aria-hidden="true"></i>{t("सुरक्षित पेमेंट · तुरंत रसीद")}</span>
-        <span className="cta-go">{t("अभी बुक करें")}<i className="ph ph-arrow-right" aria-hidden="true"></i></span>
-      </span>
-    </a>
-  );
 
   function fillAgain() {
     setValues(INITIAL_VALUES);
@@ -602,7 +579,6 @@ export default function App() {
             </div>
 
             <p className={cx("form-alert", alert.show && "show")} id="formAlert" role="alert">{alert.msg && t(alert.msg)}</p>
-            {sessionCta}
           </form>
 
           {/* Success state */}
@@ -612,7 +588,6 @@ export default function App() {
             </div>
             <h3>{t("धन्यवाद,") + " "}<span id="successName">{done?.first || t("दोस्त")}</span>! <i className="ph ph-hands-clapping" aria-hidden="true"></i></h3>
             <p id="successMsg">{t("आपकी जानकारी हमें मिल गई है। हमारी टीम जल्द ही आपसे संपर्क करेगी।")}</p>
-            {sessionCta}
             <a className="insta" id="instaLink" href={CONFIG.INSTAGRAM_URL || "#"} target="_blank" rel="noopener" hidden={!CONFIG.INSTAGRAM_URL}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm5 5.5A4.5 4.5 0 1 0 16.5 12 4.5 4.5 0 0 0 12 7.5zm0 2A2.5 2.5 0 1 1 9.5 12 2.5 2.5 0 0 1 12 9.5zM17.5 5.5a1 1 0 1 0 1 1 1 1 0 0 0-1-1z"/></svg>
               {t("Instagram पर और वीडियो देखें")}

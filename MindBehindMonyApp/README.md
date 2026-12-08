@@ -9,7 +9,8 @@ Two separate websites for business people coming from the Instagram reels, with 
 | `server/` | the API (`API_URL`) | Shared by both websites: payments, form storage, admin API, MongoDB database `mindbehindmoney`. |
 | `google-apps-script/` | Google Sheet | `Code.gs`: the Sheet copy (form rows + paid sessions) and the e-mail alert. |
 
-Each website links to the other (`PAID_URL` in `free-consult/src/config.js`, `FREE_URL` in `paid-consult/src/config.js`).
+The free website shows nothing paid: no prices, no booking card, no link to the paid website. The paid website
+links to the free form (`FREE_URL` in `paid-consult/src/config.js`).
 The admin page on the paid website shows everything from both: form submissions and paid sessions.
 
 Both websites are React + Vite and are built and hosted separately:
@@ -91,7 +92,7 @@ Then put the link in your **Instagram bio** or **Add link** on the profile, and 
 
 ## 1:1 session booking (default: 15 min ₹499 · 45 min ₹999 — changeable on the admin page)
 
-Visitors book a paid 1:1 session on the paid website; the free website's form card and thank-you screen link to it.
+Visitors book a paid 1:1 session on the paid website only; the free website never mentions it.
 Flow: choose plan → details, date, time → pay → booking saved → PDF receipt downloads.
 
 | Part | File |
