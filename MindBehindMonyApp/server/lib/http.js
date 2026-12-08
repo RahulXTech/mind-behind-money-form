@@ -1,6 +1,10 @@
 // CORS + small helpers shared by the API functions.
-const allowed = (process.env.ALLOWED_ORIGINS || "https://consult.axamp.com,https://axamp.com,https://www.axamp.com,http://localhost:5173")
-  .split(",").map((s) => s.trim()).filter(Boolean);
+// The two websites are always allowed; ALLOWED_ORIGINS (comma-separated) adds more, e.g. http://localhost:5173.
+const WEBSITES = ["https://consult.axamp.com", "https://free-consult.axamp.com"];
+const allowed = [...new Set([
+  ...WEBSITES,
+  ...(process.env.ALLOWED_ORIGINS || "https://axamp.com,https://www.axamp.com,http://localhost:5173,http://localhost:5174").split(",").map((s) => s.trim()).filter(Boolean),
+])];
 
 /** Sets CORS headers. Returns true when the request is already answered (preflight / wrong method). */
 export function handleCors(req, res, methods = ["POST"]) {

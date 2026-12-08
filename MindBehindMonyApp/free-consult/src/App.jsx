@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { CONFIG } from "./config.js";
 import { translate } from "./translations.js";
 import { CALL_TIMES, COUNTRY_CODES, ChipContent, RULES, cx } from "./shared.jsx";
-import Booking from "./Booking.jsx";
 import { planLabel, usePlans } from "./plans.js";
 
 /** POSTs JSON (or a URLSearchParams form body) and checks the answer; throws when it is not a success. */
@@ -135,8 +134,6 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState({ show: false, msg: "" });
   const [done, setDone] = useState(null); // { first } once submitted
-  const [view, setView] = useState("form"); // "form" | "booking" (1:1 session)
-  const [bookingDone, setBookingDone] = useState(false);
   const plans = usePlans(); // current prices + lengths (admin-editable, from the server)
 
   const cardRef = useRef(null);
@@ -328,21 +325,9 @@ export default function App() {
     coinRain();
   }
 
-  // ---------- 1:1 session booking ----------
-  function openBooking() {
-    setBookingDone(false);
-    setView("booking");
-    const card = cardRef.current;
-    if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-  function closeBooking() {
-    setView("form");
-    setBookingDone(false);
-    const card = cardRef.current;
-    if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  // ---------- 1:1 session booking: a separate website (CONFIG.PAID_URL) ----------
   const sessionCta = (
-    <button type="button" className="session-cta" onClick={openBooking}>
+    <a className="session-cta" href={CONFIG.PAID_URL}>
       <span className="cta-icon" aria-hidden="true"><i className="ph ph-video-camera"></i></span>
       <span className="cta-body">
         <span className="cta-badge"><i className="ph ph-star" aria-hidden="true"></i>{t("सबसे ज़्यादा फ़ायदेमंद")}</span>
@@ -358,7 +343,7 @@ export default function App() {
         <span className="cta-trust"><i className="ph ph-shield-check" aria-hidden="true"></i>{t("सुरक्षित पेमेंट · तुरंत रसीद")}</span>
         <span className="cta-go">{t("अभी बुक करें")}<i className="ph ph-arrow-right" aria-hidden="true"></i></span>
       </span>
-    </button>
+    </a>
   );
 
   function fillAgain() {
@@ -444,8 +429,8 @@ export default function App() {
 
         {/* Right: form card */}
         <section className="card" id="card" aria-labelledby="form-title" ref={cardRef}>
-          <div className="card-head" id="cardHead" hidden={view === "booking" ? bookingDone : !!done}>
-            <h3 id="form-title">{t(view === "booking" ? "1:1 सेशन बुक करें" : "हमसे जुड़ें")}</h3>
+          <div className="card-head" id="cardHead" hidden={!!done}>
+            <h3 id="form-title">{t("हमसे जुड़ें")}</h3>
             <div className="lang-toggle" role="group" aria-label="भाषा / Language">
               {[["en", "English"], ["hi", "हिंदी"], ["hinglish", "Hinglish"]].map(([code, label]) => (
                 <button key={code} type="button" data-lang={code} aria-pressed={String(lang === code)}
@@ -454,7 +439,7 @@ export default function App() {
             </div>
           </div>
 
-          <form id="connectForm" noValidate onSubmit={onSubmit} hidden={!!done || view === "booking"}>
+          <form id="connectForm" noValidate onSubmit={onSubmit} hidden={!!done}>
             {/* Progress */}
             <div className="progress" aria-live="polite">
               <span className="step-count" id="stepCount">{`${t("स्टेप")} ${current + 1} / ${STEP_COUNT}`}</span>
@@ -620,14 +605,8 @@ export default function App() {
             {sessionCta}
           </form>
 
-          {view === "booking" && (
-            <Booking t={t} lang={lang} plans={plans} onBack={closeBooking}
-              prefill={{ name: values.name, countryCode: values.countryCode, mobile: values.mobile, email: values.email }}
-              onConfirmed={() => { setBookingDone(true); coinRain(); }} />
-          )}
-
           {/* Success state */}
-          <div className="success" id="success" hidden={!done || view === "booking"}>
+          <div className="success" id="success" hidden={!done}>
             <div className="success-icon">
               <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
             </div>

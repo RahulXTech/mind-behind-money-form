@@ -1,7 +1,7 @@
 // Form answers are stored in MongoDB in English, whichever language the visitor used on the website.
 //
 // The website's answer choices always have the same Hindi value (that is what the Google Sheet receives); this maps
-// each one to the English text the website shows for it (client/src/translations.js → ENGLISH). test/english.test.js
+// each one to the English text the website shows for it (free-consult/src/translations.js → ENGLISH). test/english.test.js
 // checks that this list matches the website's options and translations, so the two cannot drift apart.
 // Text the visitor typed themselves (name, city, goal, "Other: …", social handle …) is stored exactly as typed.
 

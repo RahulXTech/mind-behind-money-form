@@ -1,22 +1,42 @@
-# Mind Behind Money — Connect Form
+# Mind Behind Money — free + paid consultation websites
 
-A branded contact page for business people coming from the Instagram reels. Each submission
-(Name, Mobile, Email, Opinion) is saved as a new row in a Google Sheet.
+Two separate websites for business people coming from the Instagram reels, with **one server and one database**:
 
-Built with React + Vite.
+| Folder | Website | What it is |
+|---|---|---|
+| `free-consult/` | **free-consult.axamp.com** | Free consultation: the 5-step connect form. Saved in MongoDB (`submissions`) and copied to the Google Sheet. |
+| `paid-consult/` | **consult.axamp.com** | Paid consultation: book and pay for a 1:1 session (Razorpay), PDF receipt. Also holds the admin page (`/admin/`). |
+| `server/` | the API (`API_URL`) | Shared by both websites: payments, form storage, admin API, MongoDB database `mindbehindmoney`. |
+| `google-apps-script/` | Google Sheet | `Code.gs`: the Sheet copy (form rows + paid sessions) and the e-mail alert. |
+
+Each website links to the other (`PAID_URL` in `free-consult/src/config.js`, `FREE_URL` in `paid-consult/src/config.js`).
+The admin page on the paid website shows everything from both: form submissions and paid sessions.
+
+Both websites are React + Vite and are built and hosted separately:
 
 ```
-index.html                  page <head> (fonts, icons, meta tags)
-src/App.jsx                 the form: steps, validation, sending to Google Sheet
-src/config.js               ← set SCRIPT_URL (and INSTAGRAM_URL) here
-src/translations.js         English / Hinglish text for every Hindi line
-src/style.css               brand styling (cream / teal / gold, Poppins)
-public/assets/              logo + favicon
-google-apps-script/Code.gs  paste this into Google Apps Script
+cd free-consult && npm install && npm run dev     # http://localhost:5174
+cd paid-consult && npm install && npm run dev     # http://localhost:5173
 ```
 
-Run locally: `npm install` once, then `npm run dev` (opens a local preview).
-Build for hosting: `npm run build` → upload the contents of the `dist/` folder.
+Every push to `main` builds both (`.github/workflows/deploy.yml`) and publishes the ready-to-serve files to two branches:
+`deploy` (paid website) and `deploy-free` (free website). Hostinger deploys each subdomain from its own branch.
+
+Inside each website folder:
+
+```
+index.html            page <head> (fonts, icons, meta tags)
+src/App.jsx           free: the form · paid: the booking page
+src/config.js         ← addresses (API_URL, the other website) and, on the free website, SCRIPT_URL
+src/translations.js   English / Hinglish text for every Hindi line
+src/style.css         brand styling (cream / teal / gold, Poppins)
+public/assets/        logo + favicon
+```
+
+The server must allow both websites: `ALLOWED_ORIGINS` has to contain `https://consult.axamp.com` **and**
+`https://free-consult.axamp.com`, or the browser blocks the form / the payment.
+
+# Free consultation website (`free-consult/`)
 
 ## Step 1: Create the Google Sheet + script (5 minutes)
 
@@ -47,7 +67,7 @@ saved comma-separated in one cell.
 
 ## Step 2: Connect the page
 
-Open `src/config.js` and paste the URL:
+Open `free-consult/src/config.js` and paste the URL:
 
 ```js
 const CONFIG = {
@@ -60,31 +80,33 @@ Until `SCRIPT_URL` is set, the form runs in **demo mode**: it shows the success 
 
 ## Step 3: Put it online (free)
 
-First run `npm run build`. The ready-to-upload site is in the `dist/` folder. Then pick one:
+First run `npm run build` inside `free-consult/`. The ready-to-upload site is in its `dist/` folder. Then pick one:
 - **Netlify Drop**: go to <https://app.netlify.com/drop> and drag the `dist` folder in. You get a live link instantly.
 - **Hostinger / any hosting**: upload everything inside `dist/` to `public_html`.
 
 Then put the link in your **Instagram bio** or **Add link** on the profile, and mention it in your reels/captions
 ("Business idea? Link in bio 👆").
 
+# Paid consultation website (`paid-consult/`)
+
 ## 1:1 session booking (default: 15 min ₹499 · 45 min ₹999 — changeable on the admin page)
 
-Visitors can book a paid 1:1 session from the form card and from the thank-you screen.
+Visitors book a paid 1:1 session on the paid website; the free website's form card and thank-you screen link to it.
 Flow: choose plan → details, date, time → pay → booking saved → PDF receipt downloads.
 
 | Part | File |
 |---|---|
-| Prices / plans | Admin page → **Prices & sessions** (stored in MongoDB `settings`). Defaults + card text: `src/config.js` → `SESSION_PLANS` and `server/lib/plans.js` |
-| Admin page | `admin/index.html` + `src/admin/` (website) · `server/lib/admin.js` (API) |
-| Booking screen | `src/Booking.jsx` |
-| Razorpay window | `src/payment.js` |
-| Server calls + local backup | `src/bookingStore.js` |
-| PDF receipt | `src/receiptPdf.js` (made in the browser, no library) |
+| Prices / plans | Admin page → **Prices & sessions** (stored in MongoDB `settings`). Defaults + card text: `paid-consult/src/config.js` → `SESSION_PLANS` and `server/lib/plans.js` |
+| Admin page | `paid-consult/admin/index.html` + `paid-consult/src/admin/` (website) · `server/lib/admin.js` (API) |
+| Booking screen | `paid-consult/src/Booking.jsx` |
+| Razorpay window | `paid-consult/src/payment.js` |
+| Server calls + local backup | `paid-consult/src/bookingStore.js` |
+| PDF receipt | `paid-consult/src/receiptPdf.js` (made in the browser, no library) |
 | Payment rules | `server/lib/payments.js` (order, verification, booking creation) · `server/lib/webhook.js` (Razorpay webhook) |
 | Server entry | `server/index.js` (Hostinger / any Node host) · `server/api/*.js` (Vercel) |
 | Server tests | `server/test/` → `cd server && npm ci && npm test` |
 
-While `API_URL` in `src/config.js` is empty the booking runs in **test mode**: no money is taken, the receipt is watermarked,
+While `API_URL` in `paid-consult/src/config.js` is empty the booking runs in **test mode**: no money is taken, the receipt is watermarked,
 and bookings stay in the visitor's browser (localStorage `mbm-bookings`).
 
 ### How a real payment works
@@ -142,30 +164,31 @@ If `RAZORPAY_WEBHOOK_SECRET` is missing or equal to the Key Secret, the endpoint
 3. **Vercel** (free): sign in with GitHub → Add New Project → import `mind-behind-money-form` →
    **Root Directory: `server`**, Framework: Other → Environment Variables (see `server/.env.example`):
    `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `MONGODB_URI`, `MONGODB_DB`, `ALLOWED_ORIGINS` → Deploy.
-4. Put the Vercel address (e.g. `https://mind-behind-money-api.vercel.app`) in `API_URL` in `src/config.js` and push.
+4. Put the Vercel address (e.g. `https://mind-behind-money-api.vercel.app`) in `API_URL` in both websites' `src/config.js` and push.
 5. Test with Razorpay test payments (UPI `success@razorpay`). Bookings appear in MongoDB → `mindbehindmoney` → `bookings`.
 6. Going live: finish Razorpay KYC, then in Vercel replace the two Razorpay variables with the **live** keys and redeploy.
 
 Never put the Razorpay **Key Secret** or the **MongoDB link** in `src/`: anyone can read the website's code.
 They go only into the server's Environment Variables (or a local `server/.env`, which git ignores).
 
-### Hosting on Hostinger (consult.axamp.com)
+### Hosting on Hostinger (consult.axamp.com + free-consult.axamp.com)
 
-- **Website** → `consult.axamp.com`:
-  1. hPanel → Domains → **Subdomains** → create `consult` under `axamp.com`. Hostinger makes a folder for it
+- **Paid website** → `consult.axamp.com` (branch `deploy`) and **free website** → `free-consult.axamp.com`
+  (branch `deploy-free`). Do these steps once for each:
+  1. hPanel → Domains → **Subdomains** → create the subdomain (`consult` / `free-consult`) under `axamp.com`. Hostinger makes a folder for it
      (e.g. `public_html/consult`); note the exact folder name it shows.
-  2. hPanel → Advanced → **GIT** → repo `https://github.com/RahulXTech/mind-behind-money-form.git`, branch **`deploy`**,
+  2. hPanel → Advanced → **GIT** → repo `https://github.com/RahulXTech/mind-behind-money-form.git`, branch **`deploy`** (paid) or **`deploy-free`** (free),
      directory = that subdomain folder (it must be empty first) → Deploy. Add the Auto Deployment webhook to
      GitHub → Settings → Webhooks so every push updates the site.
      Manual alternative: `npm run build`, then upload the **contents** of `dist/` (index.html + assets/) into that folder.
-  3. Security → SSL → install the free SSL for `consult.axamp.com`.
+  3. Security → SSL → install the free SSL for the subdomain.
 - **Payment server** → `api.axamp.com`:
   - Business / Cloud plan: hPanel → Node.js app → import this GitHub repo, root directory `server`,
     start command `npm start` (entry `index.js`), add the environment variables, attach `api.axamp.com`.
   - Single / Premium plan (no Node.js): deploy `server` on Vercel as above, optionally add `api.axamp.com`
     under Vercel → Domains and create the CNAME it shows in Hostinger's DNS.
-  - `ALLOWED_ORIGINS` must include `https://consult.axamp.com` (the website's address), or the browser blocks payments.
-- Check `https://api.axamp.com/api/health` returns `{"ok":true}`, then set `API_URL` in `src/config.js` and push.
+  - `ALLOWED_ORIGINS` must include `https://consult.axamp.com` and `https://free-consult.axamp.com`, or the browser blocks payments / forms.
+- Check `https://api.axamp.com/api/health` returns `{"ok":true}`, then set `API_URL` in both websites' `src/config.js` and push.
 
 ## Admin page (consult.axamp.com/admin/)
 

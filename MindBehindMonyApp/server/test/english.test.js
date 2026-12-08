@@ -6,10 +6,10 @@ import { formToEnglish, OPTION_ENGLISH, optionToEnglish } from "../lib/english.j
 import { makeSubmissionService } from "../lib/submissions.js";
 import { fakeBookings, quietLog } from "./fakes.js";
 
-const client = new URL("../../client/src/", import.meta.url);
+const client = new URL("../../free-consult/src/", import.meta.url);
 const hasClient = fs.existsSync(new URL("translations.js", client));
 
-test("every answer choice on the website has the same English text here as on the website", { skip: !hasClient && "client/ not present" }, async () => {
+test("every answer choice on the website has the same English text here as on the website", { skip: !hasClient && "free-consult/ not present" }, async () => {
   const { TRANSLATIONS, nfc } = await import(new URL("translations.js", client).href);
   const src = fs.readFileSync(new URL("App.jsx", client), "utf8") + fs.readFileSync(new URL("shared.jsx", client), "utf8");
   const choices = [...new Set([...src.matchAll(/value: "([^"]+)"/g)].map((m) => m[1]))];

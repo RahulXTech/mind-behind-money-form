@@ -11,7 +11,7 @@
 import crypto from "node:crypto";
 import { formToEnglish, hasHindiChoice, OPTION_FIELDS } from "./english.js";
 
-// [key, max length] — the Google Sheet's fields and limits (client/google-apps-script/Code.gs) + the form language
+// [key, max length] — the Google Sheet's fields and limits (google-apps-script/Code.gs) + the form language
 export const FIELDS = [
   ["name", 80], ["mobile", 25], ["email", 120], ["city", 60], ["help", 300], ["businessName", 100], ["businessType", 100],
   ["industry", 100], ["businessAge", 60], ["social", 150], ["website", 150], ["revenue", 60], ["marketingSpend", 60],

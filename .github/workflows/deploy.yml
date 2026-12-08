@@ -1,6 +1,8 @@
-# Builds the React site and publishes the ready-to-serve files (dist/) to the "deploy" branch.
-# Hostinger (hPanel → Advanced → GIT) deploys from the "deploy" branch.
-name: Build and publish to deploy branch
+# Builds the two websites and publishes the ready-to-serve files to two branches. Hostinger (hPanel → Advanced → GIT)
+# deploys each website from its own branch:
+#   MindBehindMonyApp/paid-consult  → branch "deploy"       → consult.axamp.com       (paid 1:1 sessions + admin page)
+#   MindBehindMonyApp/free-consult  → branch "deploy-free"  → free-consult.axamp.com  (free consultation form)
+name: Build and publish the websites
 
 on:
   push:
@@ -17,6 +19,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - site: paid-consult
+            branch: deploy
+          - site: free-consult
+            branch: deploy-free
     steps:
       - uses: actions/checkout@v4
 
@@ -24,18 +34,18 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: MindBehindMonyApp/client/package-lock.json
+          cache-dependency-path: MindBehindMonyApp/${{ matrix.site }}/package-lock.json
 
       - run: npm ci
-        working-directory: MindBehindMonyApp/client
+        working-directory: MindBehindMonyApp/${{ matrix.site }}
       - run: npm run build
-        working-directory: MindBehindMonyApp/client
+        working-directory: MindBehindMonyApp/${{ matrix.site }}
 
-      - name: Publish dist/ to the deploy branch
+      - name: Publish dist/ to the ${{ matrix.branch }} branch
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: deploy
-          publish_dir: ./MindBehindMonyApp/client/dist
+          publish_branch: ${{ matrix.branch }}
+          publish_dir: ./MindBehindMonyApp/${{ matrix.site }}/dist
           force_orphan: true
-          commit_message: "Deploy ${{ github.sha }}"
+          commit_message: "Deploy ${{ matrix.site }} ${{ github.sha }}"

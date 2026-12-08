@@ -1,4 +1,4 @@
-// Google Sheet connection, through the same Apps Script Web App the website form posts to (client/google-apps-script/Code.gs):
+// Google Sheet connection, through the same Apps Script Web App the website form posts to (google-apps-script/Code.gs):
 //   list()              → the form rows of the "Responses" tab (doGet action=list) — used once to import old forms
 //   syncBookings(list)  → writes paid 1:1 sessions to the separate "1:1 Sessions" tab (doPost action=sync-bookings)
 // MongoDB is the real record; the Sheet is a copy. The script only answers with the secret token, which lives in the

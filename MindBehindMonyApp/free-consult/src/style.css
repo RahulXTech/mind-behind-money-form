@@ -524,6 +524,7 @@ body {
 /* ============ 1:1 session booking ============ */
 /* 1:1 consultant meeting button — the main paid offer, so it stands out from the form */
 .session-cta {
+  text-decoration: none; box-sizing: border-box;
   position: relative; overflow: hidden; isolation: isolate;
   display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px 14px;
   width: 100%; margin-top: 18px; padding: 16px;

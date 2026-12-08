@@ -1,5 +1,5 @@
 /* ============ 1:1 session booking ============
- * Choose plan → details → pay → booking saved (localStorage now, MongoDB later) → PDF receipt.
+ * Choose plan → details → pay → booking saved (MongoDB, through the server) → PDF receipt.
  */
 import { useEffect, useRef, useState } from "react";
 import { CONFIG } from "./config.js";
@@ -21,7 +21,7 @@ const CHECKS = {
   plan: (v) => (v ? "" : "कृपया सेशन चुनें।"),
 };
 
-export default function Booking({ t, lang, prefill, plans: PLANS = CONFIG.SESSION_PLANS, onBack, onConfirmed }) {
+export default function Booking({ t, lang, prefill, plans: PLANS = CONFIG.SESSION_PLANS, onAgain, onConfirmed }) {
   const [v, setV] = useState({
     plan: "", name: prefill.name || "", countryCode: prefill.countryCode || "+91", mobile: prefill.mobile || "",
     email: prefill.email || "", topic: "",
@@ -186,7 +186,7 @@ export default function Booking({ t, lang, prefill, plans: PLANS = CONFIG.SESSIO
           <i className="ph ph-file-pdf" aria-hidden="true"></i>
           <span className="label-txt">{t("रसीद डाउनलोड करें (PDF)")}</span>
         </button>
-        <button type="button" className="ghost" onClick={onBack}>{t("फ़ॉर्म पर वापस जाएँ")}</button>
+        <button type="button" className="ghost" onClick={onAgain}>{t("एक और सेशन बुक करें")}</button>
       </div>
     );
   }
@@ -269,10 +269,6 @@ export default function Booking({ t, lang, prefill, plans: PLANS = CONFIG.SESSIO
       </div>
 
       <div className="nav">
-        <button type="button" className="back" disabled={paying} onClick={onBack}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H7m5 6-6-6 6-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
-          {t("पीछे")}
-        </button>
         <button type="submit" className={cx("submit final", paying && "loading")} id="payBtn" disabled={paying}>
           <span className="label-txt">{paying ? t("पेमेंट हो रहा है…") : payLabel}</span>
           <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12m-5-6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
